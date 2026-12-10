@@ -158,6 +158,39 @@ function dok_vorlagen_eingebaut(): array
                 . $form . $schluss,
         ],
 
+        // ── Einseitige NDA fuer Bild- und Grafikauftraege ───────────
+        // Wortlaut vom Inhaber vorgegeben (Projektunterlagen und
+        // Bildmaterial, Portfolio-Verbot, Loeschung, 3 Jahre). Abschnitt 7
+        // ergaenzt die Form-Klausel, auf die sich die elektronische
+        // Unterzeichnung stuetzt. Projektbezug in Abschnitt 1 vor dem
+        // Sperren im Editor anpassen.
+        'nda_bildmaterial' => [
+            'name'         => t('Geheimhaltungsvereinbarung, einseitig – Konzept- und Bildmaterial (NDA)'),
+            'art'          => 'nda',
+            'beschreibung' => t('Sie verpflichten sich gegenüber der Auftraggeberin: kein Portfolio, nur für Angebot und Auftrag, Löschung nach Projektende, 3 Jahre Nachwirkung. Abschnitt 1 vor dem Sperren an das Projekt anpassen.'),
+            'optionen'     => [],
+            'felder'       => [],
+            'text' => "# Geheimhaltungsvereinbarung\n\n"
+                . dok_vorlage_parteien('Auftragnehmer', 'Auftraggeberin')
+                . "## 1. Gegenstand der Vereinbarung\n\n"
+                . "Die Auftraggeberin plant die Entwicklung einer Webanwendung zur Darstellung von Pflegebedürftigkeit und Hilfebedarf. Im Rahmen der Anbahnung und Durchführung eines Auftrags zur Bildbearbeitung und -erstellung überlässt die Auftraggeberin dem Auftragnehmer Konzeptbeschreibungen, Texte sowie Bildmaterial (nachfolgend „Vertrauliche Informationen“).\n\n"
+                . "## 2. Geheimhaltungspflicht\n\n"
+                . "Der Auftragnehmer verpflichtet sich, alle ihm zugänglich gemachten Vertraulichen Informationen streng vertraulich zu behandeln. Er wird diese insbesondere:\n\n"
+                . "- nicht ohne vorherige schriftliche Zustimmung der Auftraggeberin an Dritte weitergeben, veröffentlichen oder anderweitig zugänglich machen (auch nicht zu eigenen Referenzzwecken oder im eigenen Portfolio),\n"
+                . "- ausschließlich für die Angebotserstellung sowie die vereinbarte Bearbeitung und Erstellung der Grafiken für die Auftraggeberin verwenden.\n\n"
+                . "## 3. Ausnahmen\n\n"
+                . "Die Geheimhaltungspflicht gilt nicht für Informationen, die nachweislich bereits vor der Übermittlung öffentlich bekannt waren oder ohne Verschulden des Auftragnehmers öffentlich bekannt werden.\n\n"
+                . "## 4. Rückgabe und Löschung\n\n"
+                . "Auf Verlangen der Auftraggeberin, spätestens jedoch nach Abschluss des Projekts oder falls kein Auftrag zustande kommt, wird der Auftragnehmer sämtliche überlassenen Dateien sowie alle daraus erstellten Entwürfe und Kopien unverzüglich und unwiderruflich von seinen Speichermedien löschen.\n\n"
+                . "## 5. Dauer der Vereinbarung\n\n"
+                . "Die Pflicht zur Geheimhaltung gilt ab Unterzeichnung dieser Vereinbarung und besteht auch nach Beendigung der Zusammenarbeit für einen Zeitraum von 3 Jahren fort.\n\n"
+                . "## 6. Schlussbestimmungen\n\n"
+                . "Es gilt das Recht der Bundesrepublik Deutschland. Sollten einzelne Bestimmungen dieser Vereinbarung unwirksam sein, bleibt die Wirksamkeit der übrigen Bestimmungen unberührt.\n\n"
+                . "## 7. Form und elektronische Unterzeichnung\n\n"
+                . "Die Parteien vereinbaren, dass diese Vereinbarung in Textform (§ 126b BGB) geschlossen und elektronisch über das Kundenportal von {{firma}} unterzeichnet werden kann (Eingabe des Namens, gezeichnete Unterschrift, ausdrückliche Zustimmung). Zu jeder Unterzeichnung werden Zeitpunkt, IP-Adresse, eingesetztes Programm und der SHA-256-Hashwert des Dokuments protokolliert; das Signaturprotokoll ist Bestandteil dieser Vereinbarung. Als „schriftliche Zustimmung“ im Sinne von Abschnitt 2 genügt die Textform.\n\n"
+                . "Dokument {{dokument_nr}} vom {{datum}}. Die Signaturseite ist Bestandteil dieses Dokuments.\n",
+        ],
+
         // ── Dienstleistungsvertrag (Rahmen) ─────────────────────────
         'service_contract' => [
             'name'         => t('Dienstleistungsvertrag (Rahmen)'),

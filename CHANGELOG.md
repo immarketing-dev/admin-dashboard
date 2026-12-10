@@ -9,6 +9,12 @@ private history.
 ## [Unreleased]
 
 ### Added
+- **NDA template for concept and image material.** A one-way NDA in which
+  the contractor commits to the client: no portfolio or reference use,
+  use only for the quote and the agreed image work, deletion after the
+  project or if no order follows, three years after-effect, plus the
+  clause on electronic signing. All placeholders are filled
+  automatically.
 - **Documents and contracts with electronic signature (MVP).** New page
   `documents.php` (roles admin and staff) to send NDAs, contracts and
   data processing agreements to the client portal and have them signed.
@@ -321,6 +327,9 @@ private history.
   check 1.
 
 ### Fixed
+- **`test_portal_render.php` failed sporadically on Windows.** Its
+  database was named after the process ID; a file left behind by an
+  aborted run was reused when Windows handed out the same ID again.
 - **Demo export missed the document tables.** `tools/export_demo_sql.php`
   stopped because the seed fills `document_templates`, `documents`,
   `document_signers` and `document_events`; they are now exported in

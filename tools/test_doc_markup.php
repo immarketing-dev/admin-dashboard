@@ -71,8 +71,8 @@ $checks['keine Marken uebrig'] = strpos(doc_vorlage_optionen_anwenden($v, ['extr
 
 // --- Eingebaute Vorlagen --------------------------------------------------
 $vorlagen = dok_vorlagen_eingebaut();
-$checks['vier Muster plus leeres Dokument']
-    = array_keys($vorlagen) === ['nda_mutual', 'nda_oneway', 'service_contract', 'avv', 'blank'];
+$checks['fuenf Muster plus leeres Dokument']
+    = array_keys($vorlagen) === ['nda_mutual', 'nda_oneway', 'nda_bildmaterial', 'service_contract', 'avv', 'blank'];
 $alle_ok = true;
 foreach ($vorlagen as $key => $vl) {
     if ($key === 'blank') continue;
