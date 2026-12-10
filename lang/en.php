@@ -2859,4 +2859,8 @@ return [
         => "Please enter a separate address such as https://portal.example.de – without a path and not the address of this panel.",
     "Eigene Subdomain für Kunden. Sie muss auf dasselbe Verzeichnis wie das Panel zeigen und ein SSL-Zertifikat haben. Dort sind dann nur Portal und Downloads erreichbar; alte Portal-Links werden umgeleitet. Leer = Portal unter der Panel-Adresse."
         => "Separate subdomain for clients. It must point to the same directory as the panel and have an SSL certificate. Only the portal and downloads are reachable there; old portal links are redirected. Empty = portal under the panel address.",
+    "Geheimhaltungsvereinbarung, einseitig – Konzept- und Bildmaterial (NDA)"
+        => "Non-disclosure agreement, one-way – concept and image material (NDA)",
+    "Sie verpflichten sich gegenüber der Auftraggeberin: kein Portfolio, nur für Angebot und Auftrag, Löschung nach Projektende, 3 Jahre Nachwirkung. Abschnitt 1 vor dem Sperren an das Projekt anpassen."
+        => "You commit to the client: no portfolio use, only for quote and order, deletion after the project, 3 years after-effect. Adapt section 1 to the project before locking.",
 ];

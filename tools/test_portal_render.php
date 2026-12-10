@@ -68,6 +68,12 @@ require_once $wurzel . '/includes/documents.php';
 // ── Kind oder Eltern? ───────────────────────────────────────────────
 $kind    = ($argv[1] ?? '') === '--rendern';
 $db_pfad = $kind ? $argv[2] : sys_get_temp_dir() . '/adm_portal_' . getmypid() . '.sqlite';
+// Windows vergibt Prozess-IDs neu: eine Datei, die ein abgebrochener
+// frueherer Lauf liegen liess, wuerde sonst weiterbenutzt (doppelter
+// portal_token beim Anlegen der Testdaten).
+if (!$kind && is_file($db_pfad)) {
+    @unlink($db_pfad);
+}
 
 $pdo = new SqliteSpiegelPDO('sqlite:' . $db_pfad, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec('PRAGMA foreign_keys = ON');
