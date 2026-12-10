@@ -2345,4 +2345,24 @@ return [
         => "Files are sent in chunks of %s MB each, so the server's PHP settings (upload_max_filesize, post_max_size) do not limit the file size.",
     "Freier Speicher auf dem Server: %s GB."
         => "Free space on the server: %s GB.",
+    "Upload-Fortschritt"
+        => "Upload progress",
+    "Datei %s von %s: %s"
+        => "File %s of %s: %s",
+    "%s von %s"
+        => "%s of %s",
+    "noch ca. %s"
+        => "about %s left",
+    "Restzeit wird berechnet …"
+        => "Calculating time left …",
+    "Wird gespeichert …"
+        => "Saving …",
+    "Upload abgebrochen. Bereits vollständig hochgeladene Dateien bleiben erhalten."
+        => "Upload cancelled. Files that were fully uploaded are kept.",
+    "%s Sek."
+        => "%s sec",
+    "%s Min."
+        => "%s min",
+    "%s Std. %s Min."
+        => "%s h %s min",
 ];
