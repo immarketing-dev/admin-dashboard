@@ -385,6 +385,10 @@ if command -v php >/dev/null 2>&1; then
     echo "HTML-SANITIZE: $out"
     fail=1
   fi
+  if ! out=$(php tools/test_portal_domain.php 2>&1); then
+    echo "PORTAL-DOMAIN: $out"
+    fail=1
+  fi
   if ! out=$(php tools/test_mail_templates.php 2>&1); then
     echo "MAILVORLAGEN: $out"
     fail=1

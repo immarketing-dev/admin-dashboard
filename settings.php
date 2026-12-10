@@ -58,7 +58,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     if ($_POST['action'] === 'save_company') {
-        $keys = ['company_name','company_short','base_url','main_website','admin_email','support_email',
+        // Eigene Portal-Domain. Dieselbe Domain wie das Panel waere eine
+        // Selbstaussperrung - dann wird der Wert verworfen.
+        $_pu = rtrim(trim($_POST['portal_url'] ?? ''), '/');
+        if ($_pu !== '' && (!preg_match('#^https?://[^/\s]+$#i', $_pu)
+            || host_normalisieren((string) parse_url($_pu, PHP_URL_HOST)) === host_normalisieren((string) ($_SERVER['HTTP_HOST'] ?? '')))) {
+            header("Location: settings?tab=company&portal_url_err=1"); exit();
+        }
+        $_POST['portal_url'] = $_pu;
+        $keys = ['company_name','company_short','base_url','portal_url','main_website','admin_email','support_email',
                  'bank_holder','bank_iban','bank_bic','payment_note','default_hourly_rate',
                  // Anschrift und Steuerangaben. company_street und
                  // company_city wurden von der PDF-Erzeugung schon gelesen,
@@ -458,6 +466,7 @@ $s_company_short  = setting('company_short', COMPANY_SHORT);
 // tragen - siehe stundensatz() in includes/time_billing.php.
 $s_hourly_rate    = setting('default_hourly_rate', '60');
 $s_base_url       = setting('base_url', BASE_URL);
+$s_portal_url     = setting('portal_url', '');
 $s_main_website   = setting('main_website', MAIN_WEBSITE);
 $s_admin_email    = setting('admin_email', ADMIN_EMAIL);
 $s_support_email  = setting('support_email', SUPPORT_EMAIL);
@@ -726,6 +735,15 @@ require 'includes/layout_start.php';
             <label class="form-label"><?= te('Admin-Panel URL') ?></label>
             <input type="url" name="base_url" class="form-control" value="<?= htmlspecialchars($s_base_url) ?>">
             <div class="form-text"><?= te('Wichtig für QR-Codes und Links.') ?></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="portalUrl"><?= te('Kundenportal-Adresse (optional)') ?></label>
+            <input type="url" id="portalUrl" name="portal_url" class="form-control<?= isset($_GET['portal_url_err']) ? ' is-invalid' : '' ?>"
+                   placeholder="https://portal.example.de" value="<?= htmlspecialchars($s_portal_url) ?>">
+            <?php if (isset($_GET['portal_url_err'])): ?>
+              <div class="invalid-feedback"><?= te('Bitte eine eigene Adresse wie https://portal.example.de angeben – ohne Pfad und nicht die Adresse dieses Panels.') ?></div>
+            <?php endif; ?>
+            <div class="form-text"><?= te('Eigene Subdomain für Kunden. Sie muss auf dasselbe Verzeichnis wie das Panel zeigen und ein SSL-Zertifikat haben. Dort sind dann nur Portal und Downloads erreichbar; alte Portal-Links werden umgeleitet. Leer = Portal unter der Panel-Adresse.') ?></div>
           </div>
           <div class="col-md-6">
             <label class="form-label"><?= te('Hauptwebsite') ?></label>

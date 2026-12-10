@@ -21,6 +21,7 @@ define('COMPANY_NAME',  'Testfirma GmbH');
 define('ADMIN_EMAIL',   'admin@example.test');
 define('SUPPORT_EMAIL', 'support@example.test');
 define('MAIN_WEBSITE',  'https://example.test');
+define('BASE_URL',      'https://admin.example.test');
 define('COLOR_PRIMARY',  '#149ddd');
 define('COLOR_SIDEBAR',  '#040b14');
 

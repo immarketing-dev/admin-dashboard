@@ -2365,4 +2365,10 @@ return [
         => "%s min",
     "%s Std. %s Min."
         => "%s h %s min",
+    "Kundenportal-Adresse (optional)"
+        => "Client portal address (optional)",
+    "Bitte eine eigene Adresse wie https://portal.example.de angeben – ohne Pfad und nicht die Adresse dieses Panels."
+        => "Please enter a separate address such as https://portal.example.de – without a path and not the address of this panel.",
+    "Eigene Subdomain für Kunden. Sie muss auf dasselbe Verzeichnis wie das Panel zeigen und ein SSL-Zertifikat haben. Dort sind dann nur Portal und Downloads erreichbar; alte Portal-Links werden umgeleitet. Leer = Portal unter der Panel-Adresse."
+        => "Separate subdomain for clients. It must point to the same directory as the panel and have an SSL certificate. Only the portal and downloads are reachable there; old portal links are redirected. Empty = portal under the panel address.",
 ];
