@@ -9,6 +9,11 @@ private history.
 ## [Unreleased]
 
 ### Added
+- **Upload progress in the portal.** The thin bar now shows the current
+  file ("File 2 of 3"), percentage, amount uploaded ("330 MB of 1.5 GB"),
+  speed and an estimated time left (smoothed, shown after two seconds).
+  Uploads can be cancelled; files that were already complete are kept.
+  Leaving the page during an upload asks for confirmation.
 - **Bulk delete for website enquiries.** The enquiries widget on the
   dashboard gets a checkbox per row, "select all" and a "Delete n" button.
   The selection lives in a set rather than only in the checkboxes, so the
