@@ -245,7 +245,10 @@ foreach ($dateien as $datei) {
         }
         $sql = str_replace(["\\'", '\\\\'], ["'", '\\'], substr($roh, 1, -1));
 
-        if (!preg_match('/^\s*(SELECT|INSERT|UPDATE|DELETE|REPLACE)\b/i', $sql)) {
+        // Nach dem Schluesselwort muss noch etwas folgen: ein nacktes
+        // 'select' ist ein Wort (z. B. ein HTML-Tag in
+        // includes/html_sanitize.php), keine Abfrage.
+        if (!preg_match('/^\s*(SELECT|INSERT|UPDATE|DELETE|REPLACE)\s+\S/i', $sql)) {
             continue;
         }
         // Zusammengesetzte Abfragen lassen sich so nicht pruefen - dort
