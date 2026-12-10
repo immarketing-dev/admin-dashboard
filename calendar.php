@@ -212,7 +212,8 @@ $inv_stmt = $pdo->prepare("
 ");
 $inv_stmt->execute([$year, $month]);
 $invoices_by_day = [];
-foreach ($inv_stmt->fetchAll(PDO::FETCH_ASSOC) as $inv) {
+// Rechnungen (mit Betrag) nur fuer Rollen, die die Finanzen sehen.
+foreach (darf_sehen('finances.php') ? $inv_stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $inv) {
     $invoices_by_day[(int)date('j', strtotime($inv['due_date']))][] = $inv;
 }
 

@@ -1063,6 +1063,7 @@ require 'includes/layout_start.php';
                         <span class="badge <?=$task['is_timer_running']?'bg-surface text-danger':'bg-secondary'?>"><?=sprintf('%02dh %02dm', $h, $m)?></span>
                       </button>
 
+                      <?php if (darf_sehen('invoice.php')): /* Rolle staff darf keine Rechnungen erzeugen */ ?>
                       <button class="btn btn-sm btn-dark invoice-btn w-50 d-flex justify-content-center align-items-center gap-2" 
                               data-id="<?= $task['id'] ?>" 
                               data-contact-id="<?= $task['contact_id'] ?>" 
@@ -1080,6 +1081,7 @@ require 'includes/layout_start.php';
                             <span class="badge bg-secondary"><?= $_offen_h ?> <?= te('Std') ?></span>
                           <?php endif; ?>
                       </button>
+                      <?php endif; ?>
                   </div>
 
                   <div class="collapse <?=$task['is_timer_running']?'show':''?> mb-2" id="t_<?=$task['id']?>">
@@ -1389,6 +1391,7 @@ require 'includes/layout_start.php';
     <div class="modal-dialog modal-xl">
       <div class="modal-content border-0 shadow">
         <form action="invoice" method="POST" target="_blank">
+          <?= csrf_field() ?>
           <input type="hidden" name="contact_id" id="inv_contact_id">
           
           <div class="modal-header bg-dark text-white"><h5><i class="bi bi-file-earmark-pdf me-2"></i> <?= te('Rechnung konfigurieren') ?></h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>

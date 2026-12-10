@@ -264,7 +264,8 @@ try {
 } catch (PDOException $e) { $portal_ms_comments = []; }
 
 // Anstehende Deadlines (Projekte + Rechnungen, nächste 14 Tage + überfällig)
-$upcoming_deadlines = $pdo->query("
+// Rechnungen nur fuer Rollen, die die Finanzen sehen duerfen.
+$_dl_stmt = $pdo->prepare("
     SELECT 'task' AS item_type, t.id, t.title, t.deadline AS due_date, c.name AS client_name, DATEDIFF(t.deadline, CURDATE()) AS days_left
     FROM tasks t LEFT JOIN contacts c ON t.contact_id = c.id
     WHERE t.deleted_at IS NULL AND t.status != 'Erledigt' AND t.deadline IS NOT NULL AND t.deadline > '0000-00-00'
@@ -272,12 +273,14 @@ $upcoming_deadlines = $pdo->query("
     UNION ALL
     SELECT 'invoice', f.id, f.title, f.due_date, c.name, DATEDIFF(f.due_date, CURDATE())
     FROM finances f LEFT JOIN contacts c ON f.contact_id = c.id
-    WHERE f.type = 'INCOME' AND f.status IN ('Offen','Überfällig')
+    WHERE ? = 1 AND f.type = 'INCOME' AND f.status IN ('Offen','Überfällig')
       AND f.deleted_at IS NULL
       AND f.due_date IS NOT NULL AND f.due_date > '0000-00-00'
       AND f.due_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
     ORDER BY due_date ASC LIMIT 12
-")->fetchAll(PDO::FETCH_ASSOC);
+");
+$_dl_stmt->execute([darf_sehen('finances.php') ? 1 : 0]);
+$upcoming_deadlines = $_dl_stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Nur die Anzahl wird beim Seitenaufbau gebraucht. Die eigentliche
 // Prüfung übernimmt der AJAX-Teil (ajax_widget=monitor), der direkt nach
