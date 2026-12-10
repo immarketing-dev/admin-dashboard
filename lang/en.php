@@ -1340,12 +1340,6 @@ return [
         => ' days old',
     '--- Ursprüngliche Anfrage ---'
         => '--- Original enquiry ---',
-    'Dateityp .'
-        => 'File type .',
-    ' ist zu groß (max. 100 MB).'
-        => ' is too large (max. 100 MB).',
-    'Datei zu groß (max. 100 MB).'
-        => 'File too large (max. 100 MB).',
     'Dieser Dateityp ist gesperrt.'
         => 'This file type is blocked.',
     'Für dieses Projekt haben Sie keine Berechtigung.'
@@ -1416,8 +1410,6 @@ return [
         => 'View',
     'Dateien hochladen'
         => 'Upload files',
-    'Klicken oder Dateien hierher ziehen · max. 100 MB'
-        => 'Click or drop files here · max. 100 MB',
     'Beitrag'
         => 'message',
     'Etwas mitteilen oder nachfragen …'
@@ -2323,4 +2315,34 @@ return [
     "Ihre Absage ist angekommen. Vielen Dank für die Rückmeldung."
         => "Your decline has arrived. Thank you for letting us know.",
 
+    "Alle auswählen"
+        => "Select all",
+    "Anfrage auswählen"
+        => "Select enquiry",
+    "%s löschen"
+        => "Delete %s",
+    "%s Anfragen löschen?"
+        => "Delete %s enquiries?",
+    "Die %s markierten Nachrichten unwiderruflich löschen?"
+        => "Permanently delete the %s selected messages?",
+    "Klicken oder Dateien hierher ziehen · max. %s"
+        => "Click or drop files here · max. %s",
+    "%s ist zu groß (max. %s)."
+        => "%s is too large (max. %s).",
+    "Dateityp .%s ist nicht erlaubt."
+        => "File type .%s is not allowed.",
+    "Auf dem Server ist nicht genug Speicherplatz frei. Bitte melden Sie sich bei uns."
+        => "There is not enough free space on the server. Please get in touch with us.",
+    "Der Upload von %s ist fehlgeschlagen. Bitte versuchen Sie es erneut."
+        => "Uploading %s failed. Please try again.",
+    "Kundenportal: Datei-Uploads"
+        => "Client portal: file uploads",
+    "Maximale Dateigröße (MB)"
+        => "Maximum file size (MB)",
+    "Je Datei. 1536 MB = 1,5 GB. Erlaubt: %d bis %d MB."
+        => "Per file. 1536 MB = 1.5 GB. Allowed: %d to %d MB.",
+    "Dateien werden in Stücken zu je %s MB übertragen, daher begrenzen die PHP-Einstellungen des Servers (upload_max_filesize, post_max_size) die Dateigröße nicht."
+        => "Files are sent in chunks of %s MB each, so the server's PHP settings (upload_max_filesize, post_max_size) do not limit the file size.",
+    "Freier Speicher auf dem Server: %s GB."
+        => "Free space on the server: %s GB.",
 ];

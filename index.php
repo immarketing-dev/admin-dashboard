@@ -36,7 +36,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // 1. Posteingang (Leads)
     if (isset($_POST['inbox_action'])) {
         $action = $_POST['inbox_action'];
-        $lead_id = (int)$_POST['lead_id'];
+        $lead_id = (int)($_POST['lead_id'] ?? 0);
 
         if ($action === 'accept_lead') {
             $stmt = $pdo->prepare("SELECT * FROM leads_inbox WHERE id = ?");
@@ -56,14 +56,23 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
         } 
         elseif ($action === 'delete_lead') {
-            $stmt = $pdo->prepare("SELECT name, subject FROM leads_inbox WHERE id = ?");
-            $stmt->execute([$lead_id]);
-            $del_lead = $stmt->fetch(PDO::FETCH_ASSOC);
+            // Eine oder mehrere Anfragen: lead_ids[] aus der Mehrfachauswahl,
+            // sonst die einzelne lead_id vom Papierkorb-Knopf der Zeile.
+            $ids = isset($_POST['lead_ids']) && is_array($_POST['lead_ids'])
+                ? $_POST['lead_ids'] : [$lead_id];
+            $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $ids), fn($i) => $i > 0))), 0, 500);
 
-            $pdo->prepare("DELETE FROM leads_inbox WHERE id = ?")->execute([$lead_id]);
-            
-            if ($del_lead) {
-                log_event($pdo, 'LEAD_REJECTED', "Anfrage von '" . $del_lead['name'] . "' (" . $del_lead['subject'] . ") wurde gelöscht.");
+            if ($ids) {
+                $in   = implode(',', array_fill(0, count($ids), '?'));
+                $stmt = $pdo->prepare("SELECT name, subject FROM leads_inbox WHERE id IN ($in)");
+                $stmt->execute($ids);
+                $del_leads = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+                $pdo->prepare("DELETE FROM leads_inbox WHERE id IN ($in)")->execute($ids);
+
+                foreach ($del_leads as $del_lead) {
+                    log_event($pdo, 'LEAD_REJECTED', "Anfrage von '" . $del_lead['name'] . "' (" . $del_lead['subject'] . ") wurde gelöscht.");
+                }
             }
         }
     }
@@ -504,12 +513,25 @@ require 'includes/layout_start.php';
                <span><i class="bi bi-envelope-paper-fill"></i> <?= te('Neue Website-Anfragen') ?></span>
                <span class="widget-count<?= count($leads) > 0 ? ' widget-count-warning' : '' ?>" id="leads_count"><?= count($leads) ?></span>
            </div>
-           
+
+           <!-- Mehrfachauswahl: Alle markieren + markierte löschen -->
+           <div id="leads_bulk_bar" class="d-flex align-items-center justify-content-between mb-2 small<?= count($leads) > 0 ? '' : ' d-none' ?>">
+               <div class="form-check m-0">
+                   <input class="form-check-input" type="checkbox" id="leads_select_all" onchange="toggleAllLeads(this.checked)">
+                   <label class="form-check-label text-muted" for="leads_select_all"><?= te('Alle auswählen') ?></label>
+               </div>
+               <button type="button" class="btn btn-sm btn-outline-danger d-none" id="leads_bulk_delete" onclick="triggerDeleteSelectedLeads()">
+                   <i class="bi bi-trash me-1" style="pointer-events:none;"></i><span id="leads_bulk_label"></span>
+               </button>
+           </div>
+
            <div id="leads_widget_body">
            <?php if(count($leads) > 0): ?>
                <div class="list-group scroll-container">
                  <?php foreach($leads as $lead): ?>
                    <div class="list-group-item d-flex justify-content-between align-items-center py-2 lead-item" onclick='openLeadModal(<?=json_encode($lead, JSON_HEX_TAG|JSON_HEX_APOS)?>)'>
+                     <input class="form-check-input lead-check me-3 mt-0 flex-shrink-0" type="checkbox" value="<?= (int) $lead['id'] ?>"
+                            aria-label="<?= te('Anfrage auswählen') ?>" onclick="event.stopPropagation()" onchange="leadCheckChanged(this)">
                      <div class="flex-grow-1 pe-3 list-row-main">
                        <h6 class="mb-1 fw-bold fs-6 text-strong-c"><?php echo htmlspecialchars($lead['name']); ?></h6>
                        <p class="mb-0 text-muted small text-truncate" style="font-size:11px;"><?php echo htmlspecialchars($lead['subject']); ?></p>
@@ -886,12 +908,13 @@ require 'includes/layout_start.php';
                   <?= csrf_field() ?>
                   <input type="hidden" name="inbox_action" value="delete_lead">
                   <input type="hidden" name="lead_id" id="delete_lead_id">
+                  <div id="delete_lead_ids"></div>
                   <div class="modal-header bg-danger text-white">
-                      <h6 class="modal-title m-0"><i class="bi bi-exclamation-triangle-fill me-2"></i><?= te('Anfrage löschen?') ?></h6>
+                      <h6 class="modal-title m-0"><i class="bi bi-exclamation-triangle-fill me-2"></i><span id="delete_lead_title"><?= te('Anfrage löschen?') ?></span></h6>
                       <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                   </div>
                   <div class="modal-body text-center py-4">
-                      <p class="mb-0 fw-bold"><?= te('Die Nachricht unwiderruflich löschen?') ?></p>
+                      <p class="mb-0 fw-bold" id="delete_lead_text"><?= te('Die Nachricht unwiderruflich löschen?') ?></p>
                   </div>
                   <div class="modal-footer p-2 d-flex justify-content-between bg-subtle">
                       <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><?= te('Abbrechen') ?></button>
@@ -980,8 +1003,74 @@ require 'includes/layout_start.php';
 
     function triggerDeleteLead(id) {
         document.getElementById('delete_lead_id').value = id;
+        document.getElementById('delete_lead_ids').innerHTML = '';
+        document.getElementById('delete_lead_title').textContent = <?= tjs('Anfrage löschen?') ?>;
+        document.getElementById('delete_lead_text').textContent  = <?= tjs('Die Nachricht unwiderruflich löschen?') ?>;
         delLeadModal.show();
     }
+
+    // ── Mehrfachauswahl Website-Anfragen ──
+    // Die Auswahl lebt in einer Menge, nicht nur in den Checkboxen: die
+    // Liste wird vom Live-Poll neu gezeichnet, und dabei soll niemandem
+    // die gerade getroffene Auswahl verloren gehen.
+    const selectedLeads = new Set();
+    const LEADS_MSG = {
+        btn:   <?= tjs('%s löschen', '{n}') ?>,
+        title: <?= tjs('%s Anfragen löschen?', '{n}') ?>,
+        text:  <?= tjs('Die %s markierten Nachrichten unwiderruflich löschen?', '{n}') ?>
+    };
+
+    function updateLeadsBulkBar() {
+        const boxes = document.querySelectorAll('#leads_widget_body .lead-check');
+        // Nicht mehr vorhandene Anfragen (z. B. anderswo gelöscht) vergessen.
+        const sichtbar = new Set(Array.from(boxes, b => b.value));
+        for (const id of Array.from(selectedLeads)) if (!sichtbar.has(id)) selectedLeads.delete(id);
+
+        const n   = selectedLeads.size;
+        const bar = document.getElementById('leads_bulk_bar');
+        const btn = document.getElementById('leads_bulk_delete');
+        const all = document.getElementById('leads_select_all');
+        if (bar) bar.classList.toggle('d-none', boxes.length === 0);
+        if (btn) {
+            btn.classList.toggle('d-none', n === 0);
+            document.getElementById('leads_bulk_label').textContent = LEADS_MSG.btn.replace('{n}', n);
+        }
+        if (all) {
+            all.checked       = boxes.length > 0 && n === boxes.length;
+            all.indeterminate = n > 0 && n < boxes.length;
+        }
+    }
+
+    function leadCheckChanged(cb) {
+        if (cb.checked) selectedLeads.add(cb.value); else selectedLeads.delete(cb.value);
+        updateLeadsBulkBar();
+    }
+
+    function toggleAllLeads(on) {
+        document.querySelectorAll('#leads_widget_body .lead-check').forEach(cb => {
+            cb.checked = on;
+            if (on) selectedLeads.add(cb.value); else selectedLeads.delete(cb.value);
+        });
+        updateLeadsBulkBar();
+    }
+
+    function triggerDeleteSelectedLeads() {
+        const n = selectedLeads.size;
+        if (n === 0) return;
+        if (n === 1) { triggerDeleteLead(Array.from(selectedLeads)[0]); return; }
+        document.getElementById('delete_lead_id').value = '';
+        const box = document.getElementById('delete_lead_ids');
+        box.innerHTML = '';
+        selectedLeads.forEach(id => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden'; inp.name = 'lead_ids[]'; inp.value = id;
+            box.appendChild(inp);
+        });
+        document.getElementById('delete_lead_title').textContent = LEADS_MSG.title.replace('{n}', n);
+        document.getElementById('delete_lead_text').textContent  = LEADS_MSG.text.replace('{n}', n);
+        delLeadModal.show();
+    }
+    updateLeadsBulkBar();
 
     // Laufende Projekte: Filter & Sort
     (function () {
@@ -1163,22 +1252,28 @@ require 'includes/layout_start.php';
             _leadsCache = list || [];
             if (!list || list.length === 0) {
                 el.innerHTML = '<div class="text-muted small p-3 bg-subtle rounded-3 text-center border border-subtle-c"><i class="bi bi-inbox d-block mb-1" style="font-size:1.5rem;color:var(--text-faint);"></i><?= te('Keine neuen Anfragen über die Website.') ?></div>';
+                updateLeadsBulkBar();
                 return;
             }
             const rows = list.map((lead, i) => {
                 const name    = (lead.name    || '').replace(/</g,'&lt;');
                 const subject = (lead.subject || '').replace(/</g,'&lt;');
+                const id      = parseInt(lead.id, 10);
+                const checked = selectedLeads.has(String(id)) ? ' checked' : '';
                 return `<div class="list-group-item d-flex justify-content-between align-items-center py-2 lead-item" onclick="openLeadByIdx(${i})" style="cursor:pointer;">
+                    <input class="form-check-input lead-check me-3 mt-0 flex-shrink-0" type="checkbox" value="${id}"${checked}
+                           aria-label="<?= te('Anfrage auswählen') ?>" onclick="event.stopPropagation()" onchange="leadCheckChanged(this)">
                     <div class="flex-grow-1 pe-3 list-row-main">
                         <h6 class="mb-1 fw-bold fs-6 text-strong-c">${name}</h6>
                         <p class="mb-0 text-muted small text-truncate" style="font-size:11px;">${subject}</p>
                     </div>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();triggerDeleteLead(${lead.id})"><i class="bi bi-trash" style="pointer-events:none;"></i></button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();triggerDeleteLead(${id})"><i class="bi bi-trash" style="pointer-events:none;"></i></button>
                     </div>
                 </div>`;
             }).join('');
             el.innerHTML = `<div class="list-group scroll-container">${rows}</div>`;
+            updateLeadsBulkBar();
         }
 
         function renderDeadlinesWidget(count, list) {

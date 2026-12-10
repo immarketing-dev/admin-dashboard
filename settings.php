@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/logging.php';
 require_once 'includes/auth.php';
 require_once 'includes/mail_templates.php';
 require_once 'includes/backup.php';
+require_once 'includes/portal_upload.php';
 
 // ==========================================
 // SAVE ACTIONS
@@ -413,6 +414,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         header("Location: settings?tab=system&saved=1"); exit();
     }
 
+    if ($_POST['action'] === 'save_portal_upload') {
+        // Hoechstgroesse einer Datei, die Kunden im Portal hochladen.
+        // Der Upload laeuft in Stuecken (includes/portal_upload.php), die
+        // php.ini-Grenzen des Servers begrenzen diesen Wert also nicht.
+        $mb = portal_upload_mb_normalisieren($_POST['portal_upload_max_mb'] ?? PORTAL_UPLOAD_MB_STANDARD);
+        $pdo->prepare("INSERT INTO settings (k,v) VALUES ('portal_upload_max_mb',?) ON DUPLICATE KEY UPDATE v=?")
+            ->execute([$mb, $mb]);
+        log_event($pdo, 'SETTINGS_PORTAL_UPLOAD', "Upload-Limit im Kundenportal: $mb MB.");
+        header("Location: settings?tab=system&saved=1"); exit();
+    }
+
     if ($_POST['action'] === 'save_system') {
         $ll = max(50, min(2000, (int)($_POST['log_limit'] ?? 200)));
         $s = $pdo->prepare("INSERT INTO settings (k,v) VALUES ('log_limit',?) ON DUPLICATE KEY UPDATE v=?");
@@ -466,6 +478,10 @@ $s_backups = sicherungen_auflisten($s_backup_dir_ist);
 // Tage nach Faelligkeit, an denen automatisch erinnert wird. Leer =
 // keine Automatik; der Knopf in der Rechnungsliste geht trotzdem.
 $s_reminder_days  = setting('reminder_days', '');
+// Upload-Limit im Kundenportal (MB) und was der Server je Anfrage annimmt.
+$s_portal_upload_mb = portal_upload_max_mb();
+$s_portal_chunk_mb  = round(portal_chunk_bytes() / 1048576, 1);
+$s_upload_frei      = @disk_free_space(__DIR__ . '/uploads');
 // Der Schluessel der Anfrage-Schnittstelle. Leer = die Schnittstelle
 // ist zu, nicht offen.
 $s_api_keys       = ['leads' => setting('api_key_leads', ''), 'tickets' => setting('api_key_tickets', '')];
@@ -1338,6 +1354,31 @@ require 'includes/layout_start.php';
           <?= te('Die Stände liegen im Webverzeichnis und sind durch eine .htaccess gesperrt. Auf einem Server ohne Apache greift diese Sperre nicht — dort besser ein Verzeichnis außerhalb angeben.') ?>
         </div>
       <?php endif; ?>
+      <div class="settings-section-title mt-2"><i class="bi bi-cloud-upload me-2"></i><?= te('Kundenportal: Datei-Uploads') ?></div>
+      <form method="POST" class="mb-4">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="save_portal_upload">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold" for="portalUploadMb"><?= te('Maximale Dateigröße (MB)') ?></label>
+            <input type="number" id="portalUploadMb" name="portal_upload_max_mb" class="form-control"
+                   min="<?= PORTAL_UPLOAD_MB_MIN ?>" max="<?= PORTAL_UPLOAD_MB_MAX ?>" step="1"
+                   value="<?= (int) $s_portal_upload_mb ?>">
+            <div class="form-text"><?= te('Je Datei. 1536 MB = 1,5 GB. Erlaubt: %d bis %d MB.', PORTAL_UPLOAD_MB_MIN, PORTAL_UPLOAD_MB_MAX) ?></div>
+          </div>
+          <div class="col-md-2">
+            <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i> <?= te('Speichern') ?></button>
+          </div>
+        </div>
+      </form>
+      <div class="alert alert-info py-2 small mb-4">
+        <i class="bi bi-info-circle me-1"></i>
+        <?= te('Dateien werden in Stücken zu je %s MB übertragen, daher begrenzen die PHP-Einstellungen des Servers (upload_max_filesize, post_max_size) die Dateigröße nicht.', number_format($s_portal_chunk_mb, 1, ',', '')) ?>
+        <?php if ($s_upload_frei !== false): ?>
+          <?= te('Freier Speicher auf dem Server: %s GB.', number_format($s_upload_frei / 1073741824, 1, ',', '.')) ?>
+        <?php endif; ?>
+      </div>
+
       <div class="settings-section-title mt-2"><i class="bi bi-bell me-2"></i><?= te('Zahlungserinnerungen') ?></div>
       <form method="POST" class="mb-4">
         <?= csrf_field() ?>
