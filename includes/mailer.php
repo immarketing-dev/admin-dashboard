@@ -88,8 +88,19 @@ function mail_versenden_roh(array $opt): array
         $mail->setFrom(ADMIN_EMAIL, COMPANY_NAME);
         $mail->addAddress($to);
         $mail->Subject = (string) ($opt['subject'] ?? '');
-        $mail->isHTML(false);
-        $mail->Body    = (string) ($opt['body'] ?? '');
+        // Die Portal-Benachrichtigungen uebergeben den fertigen HTML-Rahmen
+        // aus mail_render(). Als reiner Text verschickt, stuende beim
+        // Kunden das Markup statt der Nachricht. Erkannt wird das am
+        // Dokumentkopf, den nur mail_frame() setzt.
+        $body = (string) ($opt['body'] ?? '');
+        if (stripos(ltrim($body), '<!DOCTYPE html') === 0) {
+            $mail->isHTML(true);
+            $mail->Body    = $body;
+            $mail->AltBody = trim(html_entity_decode(strip_tags(preg_replace('#<br\s*/?>|</p>#i', "\n", $body)), ENT_QUOTES, 'UTF-8'));
+        } else {
+            $mail->isHTML(false);
+            $mail->Body    = $body;
+        }
 
         $anhang = $opt['attachment'] ?? null;
         if (is_string($anhang) && $anhang !== '' && is_file($anhang)) {
