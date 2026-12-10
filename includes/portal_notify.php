@@ -38,6 +38,7 @@ if (!function_exists('mail_versenden')) {
 }
 require_once __DIR__ . '/mail_templates.php';
 require_once __DIR__ . '/logging.php';
+require_once __DIR__ . '/portal_domain.php';
 
 /**
  * Die Ereignisarten: welcher Schalter, welche Vorlage.
@@ -145,7 +146,6 @@ function portal_senden(PDO $pdo, string $art, array $empfaenger, array $daten): 
 
     $vorlage  = $arten[$art]['template'];
     $firma    = setting('company_short', COMPANY_SHORT);
-    $basis    = rtrim(setting('main_website', MAIN_WEBSITE), '/');
     $gesendet = 0;
 
     foreach ($empfaenger as $e) {
@@ -157,7 +157,9 @@ function portal_senden(PDO $pdo, string $art, array $empfaenger, array $daten): 
         ];
 
         $link = !empty($e['portal_token'])
-            ? $basis . '/portal?token=' . urlencode((string) $e['portal_token'])
+            // Frueher aus der Hauptwebsite gebaut - dort liegt das Portal
+            // aber nicht, die Links aus den Benachrichtigungen fuehrten ins Leere.
+            ? portal_link((string) $e['portal_token'])
             : '';
 
         // In der Sprache des Empfaengers - er liest die Mail, nicht wir.

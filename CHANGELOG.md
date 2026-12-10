@@ -9,6 +9,16 @@ private history.
 ## [Unreleased]
 
 ### Added
+- **Separate domain for the client portal.** Settings → Company →
+  "Client portal address" (e.g. `https://portal.example.de`, a subdomain
+  pointing to the same directory). All portal links — invitation and QR
+  code, notifications, ticket replies — then use it. On the portal domain
+  only `portal.php`, `file.php` and `event_ics.php` answer; login,
+  dashboard and settings return 404, and the bare domain redirects to the
+  main website. Old links on the panel domain get a 301 to the portal
+  domain (GET only). Entering the panel's own domain is refused, so the
+  setting cannot lock you out. Logic in `includes/portal_domain.php`,
+  tests in `tools/test_portal_domain.php`.
 - **Upload progress in the portal.** The thin bar now shows the current
   file ("File 2 of 3"), percentage, amount uploaded ("330 MB of 1.5 GB"),
   speed and an estimated time left (smoothed, shown after two seconds).
@@ -267,6 +277,10 @@ private history.
   check 1.
 
 ### Fixed
+- **Portal links in notification mails pointed to the main website.**
+  `portal_notify.php` built them from `main_website` instead of the panel
+  (or now the portal) address, so the button in those mails led nowhere
+  unless the main site happened to host the portal.
 - **Portal: the upload limit the customer saw was not the one enforced.**
   The portal promised 100 MB, while `validate_upload()` rejected anything
   over 20 MB — reported to the customer as "file type blocked".
