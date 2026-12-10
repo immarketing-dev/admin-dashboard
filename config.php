@@ -146,6 +146,11 @@ function asset(string $pfad): string {
     return $cache[$pfad];
 }
 
+// Eigene Portal-Domain: Links bauen, fremde Seiten dort sperren, alte
+// Portal-Links umleiten - siehe includes/portal_domain.php.
+require_once __DIR__ . '/includes/portal_domain.php';
+portal_domain_weiche();
+
 function status_badge(string $status, string $extra_classes = ''): string {
     static $map = [
         'Offen'          => 'status-offen',

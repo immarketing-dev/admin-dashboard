@@ -78,7 +78,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['action'])) {
 
         if ($c && $c['email'] && class_exists('PHPMailer\PHPMailer\PHPMailer')) {
             // BASE_URL aus config.php nutzen
-            $portal_link = BASE_URL . "/portal?token=" . $c['portal_token'];
+            $portal_link = portal_link((string) $c['portal_token']);
             $mail = new PHPMailer(true);
             try {
                 $mail->isSMTP();
@@ -350,7 +350,7 @@ require 'includes/layout_start.php';
                 <?php if(empty($c['portal_token'])): ?>
                     <form method="POST"><?= csrf_field() ?><input type="hidden" name="action" value="generate_token"><input type="hidden" name="contact_id" value="<?=$c['id']?>"><button type="submit" class="btn btn-sm btn-outline-primary w-100 fw-bold"><?= te('Portal erstellen') ?></button></form>
                 <?php else: 
-                    $magic_url = BASE_URL . "/portal?token=".$c['portal_token']; ?>
+                    $magic_url = portal_link((string) $c['portal_token']); ?>
                     
                     <div class="d-flex gap-2">
                         <button class="btn btn-sm btn-success shadow-sm flex-fill" onclick="navigator.clipboard.writeText('<?=$magic_url?>').then(()=>alert('Kopiert!'))"><i class="bi bi-clipboard"></i> <?= te('Link kopieren') ?></button>

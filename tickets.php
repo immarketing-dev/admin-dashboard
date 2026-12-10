@@ -104,14 +104,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         // Ihn aus HTTP_HOST zu bauen macht die Zieladresse von einem
         // Kopfzeilenfeld der Anfrage abhaengig; der Nachbau bleibt nur als
         // Rueckfall fuer eine .env ohne BASE_URL.
-        if (BASE_URL !== '') {
-            $basis = BASE_URL;
-        } else {
-            $proto = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-            $basis = $proto . '://' . ($_SERVER['HTTP_HOST'] ?? '')
-                   . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/\\');
-        }
-        $portal_url  = $basis . '/portal?token=' . urlencode($portal_token) . '#support';
+        // Grundadresse inkl. eigener Portal-Domain: includes/portal_domain.php.
+        $portal_url  = portal_link((string) $portal_token, 'support');
         $company     = setting('company_short', COMPANY_SHORT);
         $site        = setting('main_website',  MAIN_WEBSITE);
 

@@ -1169,6 +1169,16 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
     .upload-zone:hover, .upload-zone.dragover {
       border-color: var(--color-primary); background: var(--accent-soft);
     }
+    .upload-progress {
+      padding: 10px 12px; border: 1px solid var(--border-subtle);
+      border-radius: 10px; background: var(--surface-subtle);
+    }
+    .upload-progress .progress { height: 8px; border-radius: 4px; }
+    .upload-progress-file { font-size: 12px; font-weight: 600; color: var(--text-heading); }
+    .upload-progress-pct  { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .upload-progress-meta { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .upload-progress-cancel { font-size: 11px; color: var(--text-muted); text-decoration: none; }
+    .upload-progress-cancel:hover { color: var(--bs-danger, #dc3545); }
     .file-row {
       display: flex; align-items: center; gap: 8px;
       padding: 8px 10px; border-radius: 8px;
@@ -1660,8 +1670,19 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
                     <div class="text-muted mt-1" style="font-size:11px;"><?= te('Klicken oder Dateien hierher ziehen · max. %s', portal_groesse_lesbar(portal_upload_max_mb())) ?></div>
                     <input type="file" id="file_<?= $p['id'] ?>" multiple style="display:none;" onchange="autoUpload(this,<?= $p['id'] ?>)">
                   </div>
-                  <div class="progress mt-2" id="box_<?= $p['id'] ?>" style="display:none;height:6px;border-radius:3px;">
-                    <div id="bar_<?= $p['id'] ?>" class="progress-bar progress-bar-animated bg-success" style="width:0;"></div>
+                  <!-- Upload-Fortschritt: Datei, Prozent, Menge, Tempo, Restzeit -->
+                  <div class="upload-progress mt-2" id="box_<?= $p['id'] ?>" style="display:none;" aria-live="polite">
+                    <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
+                      <span class="upload-progress-file text-truncate" id="upfile_<?= $p['id'] ?>"></span>
+                      <span class="upload-progress-pct" id="uppct_<?= $p['id'] ?>">0 %</span>
+                    </div>
+                    <div class="progress" role="progressbar" aria-label="<?= te('Upload-Fortschritt') ?>" aria-valuemin="0" aria-valuemax="100" id="upbar_<?= $p['id'] ?>">
+                      <div id="bar_<?= $p['id'] ?>" class="progress-bar progress-bar-striped progress-bar-animated bg-success" style="width:0;"></div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2 mt-1">
+                      <span class="upload-progress-meta" id="upmeta_<?= $p['id'] ?>"></span>
+                      <button type="button" class="btn btn-link btn-sm p-0 upload-progress-cancel" id="upcancel_<?= $p['id'] ?>"><?= te('Abbrechen') ?></button>
+                    </div>
                   </div>
                 </div>
 
@@ -2717,8 +2738,32 @@ const UPLOAD_MSG = {
     typeSrv:   <?= tjs('Dieser Dateityp ist gesperrt.') ?>,
     forbidden: <?= tjs('Für dieses Projekt haben Sie keine Berechtigung.') ?>,
     space:     <?= tjs('Auf dem Server ist nicht genug Speicherplatz frei. Bitte melden Sie sich bei uns.') ?>,
-    failed:    <?= tjs('Der Upload von %s ist fehlgeschlagen. Bitte versuchen Sie es erneut.', '{name}') ?>
+    failed:    <?= tjs('Der Upload von %s ist fehlgeschlagen. Bitte versuchen Sie es erneut.', '{name}') ?>,
+    fileOf:    <?= tjs('Datei %s von %s: %s', '{i}', '{n}', '{name}') ?>,
+    amount:    <?= tjs('%s von %s', '{done}', '{total}') ?>,
+    left:      <?= tjs('noch ca. %s', '{t}') ?>,
+    calc:      <?= tjs('Restzeit wird berechnet …') ?>,
+    saving:    <?= tjs('Wird gespeichert …') ?>,
+    cancelled: <?= tjs('Upload abgebrochen. Bereits vollständig hochgeladene Dateien bleiben erhalten.') ?>,
+    sec:       <?= tjs('%s Sek.', '{n}') ?>,
+    min:       <?= tjs('%s Min.', '{n}') ?>,
+    hrs:       <?= tjs('%s Std. %s Min.', '{h}', '{m}') ?>
 };
+
+// Zahlen- und Zeitformat fuer die Fortschrittsanzeige.
+const UPLOAD_LOCALE = document.documentElement.lang || 'de';
+function fmtBytes(b) {
+    const e = ['B', 'KB', 'MB', 'GB'];
+    let i = 0;
+    while (b >= 1024 && i < e.length - 1) { b /= 1024; i++; }
+    return b.toLocaleString(UPLOAD_LOCALE, { maximumFractionDigits: i >= 2 ? 1 : 0 }) + ' ' + e[i];
+}
+function fmtDauer(sek) {
+    sek = Math.max(1, Math.round(sek));
+    if (sek < 60)   return UPLOAD_MSG.sec.replace('{n}', sek);
+    if (sek < 3600) return UPLOAD_MSG.min.replace('{n}', Math.ceil(sek / 60));
+    return UPLOAD_MSG.hrs.replace('{h}', Math.floor(sek / 3600)).replace('{m}', Math.round((sek % 3600) / 60));
+}
 
 function uploadId() {
     const a = new Uint8Array(16);
@@ -2728,11 +2773,13 @@ function uploadId() {
 
 // Ein Stueck senden; liefert die Antwort des Servers als Text.
 // Netzwerkfehler und 5xx werden bis zu dreimal wiederholt.
-function sendChunk(fd, onProgress) {
+function sendChunk(fd, onProgress, onXhr) {
     return new Promise((resolve, reject) => {
         let versuch = 0;
         const los = () => {
             const xhr = new XMLHttpRequest();
+            if (onXhr) onXhr(xhr);
+            xhr.onabort = () => reject('ERR_ABORT');
             xhr.open('POST', 'portal?token=' + PORTAL_TOKEN, true);
             xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
             xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded); };
@@ -2762,18 +2809,69 @@ async function autoUpload(input, taskId) {
         if (f.size > UPLOAD_MAX) { alert(UPLOAD_MSG.tooBig.replace('{name}', f.name)); input.value=''; return; }
     }
 
-    const box = document.getElementById('box_' + taskId);
-    const bar = document.getElementById('bar_' + taskId);
+    const $ = k => document.getElementById(k + taskId);
+    const box = $('box_'), bar = $('bar_'), upbar = $('upbar_');
     const gesamt = files.reduce((s, f) => s + f.size, 0) || 1;
     let fertig = 0;
-    box.style.display = 'block';
-    bar.style.width = '0%';
-    const stop = msg => { if (msg) alert(msg); box.style.display = 'none'; input.value = ''; };
+    let abgebrochen = false, aktiverXhr = null;
 
-    for (const f of files) {
+    // Tempo als gleitender Mittelwert, damit die Restzeit nicht springt.
+    // Gemessen wird erst nach zwei Sekunden - davor ist jede Schaetzung Raten.
+    const start = performance.now();
+    let letzteZeit = start, letzteMenge = 0, tempo = 0, letzteAnzeige = 0;
+
+    const anzeigen = (geladen, erzwingen) => {
+        const jetzt = performance.now();
+        const dt = (jetzt - letzteZeit) / 1000;
+        if (dt >= 0.5) {
+            const momentan = (geladen - letzteMenge) / dt;
+            tempo = tempo ? tempo * 0.8 + momentan * 0.2 : momentan;
+            letzteZeit = jetzt; letzteMenge = geladen;
+        }
+        if (!erzwingen && jetzt - letzteAnzeige < 250) return;
+        letzteAnzeige = jetzt;
+
+        const pct = Math.min(100, Math.floor(geladen / gesamt * 100));
+        bar.style.width = pct + '%';
+        upbar.setAttribute('aria-valuenow', pct);
+        $('uppct_').textContent = pct + ' %';
+
+        const teile = [UPLOAD_MSG.amount.replace('{done}', fmtBytes(geladen)).replace('{total}', fmtBytes(gesamt))];
+        if (geladen >= gesamt) {
+            teile.push(UPLOAD_MSG.saving);
+        } else if ((jetzt - start) > 2000 && tempo > 0) {
+            teile.push(fmtBytes(tempo) + '/s');
+            teile.push(UPLOAD_MSG.left.replace('{t}', fmtDauer((gesamt - geladen) / tempo)));
+        } else {
+            teile.push(UPLOAD_MSG.calc);
+        }
+        $('upmeta_').textContent = teile.join(' · ');
+    };
+
+    const stop = msg => {
+        if (msg) alert(msg);
+        box.style.display = 'none';
+        input.value = '';
+        window.onbeforeunload = null;
+    };
+    $('upcancel_').onclick = () => { abgebrochen = true; if (aktiverXhr) aktiverXhr.abort(); };
+    // Wer die Seite mitten im Upload verlaesst, verliert ihn - also nachfragen.
+    window.onbeforeunload = e => { e.preventDefault(); return ''; };
+
+    box.style.display = 'block';
+    $('upcancel_').style.display = '';
+    bar.style.width = '0%';
+    anzeigen(0, true);
+
+    for (const [nr, f] of files.entries()) {
+        $('upfile_').textContent = files.length > 1
+            ? UPLOAD_MSG.fileOf.replace('{i}', nr + 1).replace('{n}', files.length).replace('{name}', f.name)
+            : f.name;
+        $('upfile_').title = f.name;
         const id = uploadId();
         let offset = 0;
         do {
+            if (abgebrochen) return stop(fertig > 0 ? UPLOAD_MSG.cancelled : null);
             const stueck = f.slice(offset, offset + UPLOAD_CHUNK);
             const fd = new FormData();
             fd.append('csrf_token', PORTAL_CSRF);
@@ -2786,10 +2884,15 @@ async function autoUpload(input, taskId) {
             fd.append('chunk', stueck, f.name);
             let r;
             try {
-                r = await sendChunk(fd, geladen => {
-                    bar.style.width = Math.min(100, Math.round((fertig + offset + geladen) / gesamt * 100)) + '%';
-                });
-            } catch (e) { return stop(UPLOAD_MSG.failed.replace('{name}', f.name)); }
+                r = await sendChunk(fd, geladen => anzeigen(fertig + offset + geladen), x => { aktiverXhr = x; });
+            } catch (e) {
+                if (e === 'ERR_ABORT' || abgebrochen) {
+                    // Schon fertige Dateien sind gespeichert: Seite neu laden, damit sie erscheinen.
+                    if (fertig > 0) { alert(UPLOAD_MSG.cancelled); window.onbeforeunload = null; window.location.href = 'portal?token=' + PORTAL_TOKEN + '&msg=uploaded'; return; }
+                    return stop();
+                }
+                return stop(UPLOAD_MSG.failed.replace('{name}', f.name));
+            }
 
             if (r === 'ERR_DEMO') { if (window.demoHinweis) demoHinweis(); return stop(); }
             if (r === 'ERR_FORBIDDEN') return stop(UPLOAD_MSG.forbidden);
@@ -2801,6 +2904,9 @@ async function autoUpload(input, taskId) {
         } while (offset < f.size);
         fertig += f.size;
     }
+    anzeigen(gesamt, true);
+    $('upcancel_').style.display = 'none';
+    window.onbeforeunload = null;
     window.location.href = 'portal?token=' + PORTAL_TOKEN + '&msg=uploaded';
 }
 
