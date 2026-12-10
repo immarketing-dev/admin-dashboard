@@ -223,6 +223,19 @@ function aktuelle_rolle(): string
     return rolle_gueltig($rolle) ? $rolle : '';
 }
 
+/**
+ * Darf die laufende Sitzung Inhalte dieser Seite sehen - auch dort, wo
+ * sie auf einer anderen Seite auftauchen (Suche, Kalender, Dashboard)?
+ *
+ * Ohne Rolle gilt die Verwaltungssicht, wie in sidebar.php: das ist der
+ * Demo-Modus. Ausserhalb der Demo setzt includes/auth.php die Rolle bei
+ * jedem Aufruf frisch aus der Datenbank.
+ */
+function darf_sehen(string $seite): bool
+{
+    return seite_erlaubt(aktuelle_rolle() ?: 'admin', $seite);
+}
+
 /** Ist der Angemeldete Verwaltung? */
 function ist_verwaltung(): bool
 {

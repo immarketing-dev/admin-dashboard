@@ -5,6 +5,7 @@ require_once __DIR__ . '/includes/logging.php';
 require_once 'includes/auth.php';
 require_once 'includes/filter_state.php';
 require_once 'includes/upload_helper.php';
+require_once 'includes/html_sanitize.php';
 
 // ==========================================
 // AKTIONEN VERARBEITEN (Inkl. AJAX Upload)
@@ -21,7 +22,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['action'])) {
         $title = trim($_POST['title']);
         $category = trim($_POST['category']);
         $tags = trim($_POST['tags']);
-        $content = $_POST['content']; 
+        // Editor-HTML auf eine sichere Teilmenge beschneiden (XSS) -
+        // siehe includes/html_sanitize.php.
+        $content = html_bereinigen($_POST['content'] ?? '');
         $is_pinned = isset($_POST['is_pinned']) ? 1 : 0;
         $article_id = isset($_POST['article_id']) ? (int)$_POST['article_id'] : 0;
 
@@ -162,6 +165,8 @@ $articles = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // ANHÄNGE ZU JEDEM ARTIKEL LADEN
 foreach ($articles as &$article) {
+    // Auch beim Ausgeben bereinigen: aeltere Artikel wurden roh gespeichert.
+    $article['content'] = html_bereinigen($article['content']);
     $stmt = $pdo->prepare("SELECT * FROM wiki_attachments WHERE article_id = ? ORDER BY uploaded_at DESC");
     $stmt->execute([$article['id']]);
     $article['attachments'] = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -539,7 +544,7 @@ require 'includes/layout_start.php';
 
                 assetHtml += `
                 <div class="d-flex align-items-center bg-surface border rounded p-1 pe-2 shadow-sm w-100" id="asset_row_${a.id}">
-                    <span class="text-truncate px-2" style="font-size:12px; max-width: 300px;"><i class="bi bi-file-earmark me-1"></i> ${a.file_name}</span>
+                    <span class="text-truncate px-2" style="font-size:12px; max-width: 300px;"><i class="bi bi-file-earmark me-1"></i> ${escHtml(a.file_name)}</span>
                     <div class="ms-auto d-flex">
                         ${viewBtn}
                         <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" data-confirmed="0" onclick="confirmDeleteAsset(this, ${a.id})"><i class="bi bi-trash"></i></button>
@@ -557,6 +562,11 @@ require 'includes/layout_start.php';
     }
 
     // Lese-Ansicht Modal INKLUSIVE "Ansehen" Button
+    // Text fuer innerHTML maskieren (Tags, Dateinamen kommen vom Benutzer).
+    function escHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
     function openViewModal(art) {
       document.getElementById('view_category').innerText = art.category;
       document.getElementById('view_title').innerText = art.title;
@@ -566,7 +576,7 @@ require 'includes/layout_start.php';
       if(art.tags && art.tags.trim() !== '') {
           let tagsArray = art.tags.split(',');
           tagsArray.forEach(t => {
-              tagsHtml += `<span class="badge bg-subtle text-muted border me-1 fw-normal">${t.trim()}</span>`;
+              tagsHtml += `<span class="badge bg-subtle text-muted border me-1 fw-normal">${escHtml(t.trim())}</span>`;
           });
       }
       document.getElementById('view_tags_container').innerHTML = tagsHtml;
@@ -582,7 +592,7 @@ require 'includes/layout_start.php';
               if (isViewable) {
                   attHtml += `<a href="file?type=wiki&id=${a.id}" target="_blank" class="btn btn-sm btn-outline-secondary" title=<?= tjs('Im Browser ansehen') ?>><i class="bi bi-eye"></i></a>`;
               }
-              attHtml += `<a href="file?type=wiki&id=${a.id}&dl=1" download class="btn btn-sm btn-outline-primary fw-bold"><i class="bi bi-download me-1"></i> ${a.file_name}</a>`;
+              attHtml += `<a href="file?type=wiki&id=${a.id}&dl=1" download class="btn btn-sm btn-outline-primary fw-bold"><i class="bi bi-download me-1"></i> ${escHtml(a.file_name)}</a>`;
               attHtml += `</div>`;
           });
           document.getElementById('view_attachments_list').innerHTML = attHtml;

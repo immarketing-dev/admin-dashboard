@@ -44,8 +44,30 @@ $token = (string) ($_GET['token'] ?? '');
 $kontakt_id  = null;
 $berechtigt  = false;
 
-if (demo_mode() || (isset($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] === true)) {
+if (demo_mode()) {
     $berechtigt = true;
+} elseif (isset($_SESSION['admin_logged_in']) && $_SESSION['admin_logged_in'] === true) {
+    // Wie in includes/auth.php: Rolle und Kontostatus frisch aus der
+    // Datenbank. Bisher galt jede Anmeldung als Verwalter - die Rolle
+    // staff kam so an Rechnungen und Belege, ein abgeschaltetes Konto
+    // mit laufender Sitzung ebenfalls.
+    require_once __DIR__ . '/includes/users.php';
+    $_fa = $pdo->prepare('SELECT role, is_active FROM users WHERE id = ?');
+    $_fa->execute([(int) ($_SESSION['admin_id'] ?? 0)]);
+    $_fa_user = $_fa->fetch(PDO::FETCH_ASSOC);
+    if ($_fa_user && (int) $_fa_user['is_active'] === 1) {
+        $_fa_rolle = rolle_gueltig((string) $_fa_user['role']) ? (string) $_fa_user['role'] : 'admin';
+        // Welche Seite eine Datei "besitzt": wer die Seite nicht sehen
+        // darf, bekommt auch ihre Dateien nicht.
+        $_fa_seite = [
+            'asset'   => 'tasks.php',
+            'wiki'    => 'wiki.php',
+            'invoice' => 'finances.php',
+            'quote'   => 'quotes.php',
+            'receipt' => 'finances.php',
+        ][$typ] ?? null;
+        $berechtigt = $_fa_seite !== null && seite_erlaubt($_fa_rolle, $_fa_seite);
+    }
 } elseif (strlen($token) >= 10) {
     $stmt = $pdo->prepare('SELECT id FROM contacts WHERE deleted_at IS NULL AND portal_token = ?');
     $stmt->execute([$token]);

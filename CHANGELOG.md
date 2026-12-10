@@ -273,6 +273,24 @@ private history.
 - **Portal: an existing PIN could be overwritten.** `set_portal_pin` did
   not check whether a PIN was already set, so anyone with the link could
   set a new one and was signed in straight away.
+- **Wiki: stored XSS.** Articles were saved as raw HTML and rendered with
+  `innerHTML` in the panel and, for shared articles, in the client portal.
+  `includes/html_sanitize.php` now reduces editor HTML to a safe subset
+  (on save and on output, so existing articles are covered too); tags
+  and attachment names are escaped. Tests in `tools/test_html_sanitize.php`.
+- **Roles: files, invoices and search.** `file.php` treated every login
+  as an administrator and ignored role and deactivated accounts; it now
+  checks both and maps each file type to the page that owns it.
+  `invoice.php` now goes through `includes/auth.php` (role check) and
+  `csrf_check()`; the invoice button in projects is hidden for roles that
+  may not create invoices. Global search, calendar and the dashboard
+  deadlines only show finance data to roles that may see finances
+  (`darf_sehen()` in `includes/users.php`).
+- **Search showed deleted records.** Missing parentheses made
+  `deleted_at IS NULL` apply only to the first `LIKE`.
+- **Portal: feedback on foreign projects.** `send_feedback` now checks
+  that the project belongs to the customer.
+- **Portal: new session ID after PIN sign-in** (session fixation).
 - **A newly created project was invisible in the portal.** Creating a
   project wrote `tasks.contact_id` but never a row in `task_contacts`;
   only editing did. The customer saw the project only after someone

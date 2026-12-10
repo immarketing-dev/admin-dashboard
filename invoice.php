@@ -4,21 +4,17 @@ require_once 'config.php';
 require_once __DIR__ . '/includes/logging.php';
 require_once 'includes/numbering.php';
 
-// Session ueber den gemeinsamen Bootstrap. Frueher setzte diese Datei ein
-// domainweites Cookie (abgeleitet aus MAIN_WEBSITE) und erzeugte damit
-// selbst den PHPSESSID-Konflikt, den includes/session.php beschreibt.
-require_once 'includes/session.php';
-app_session_start();
-
-if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] !== true) {
-    die("Zugriff verweigert.");
-}
-
-// Diese Datei bindet includes/auth.php nicht ein, prueft die Anmeldung
-// also selbst - und braucht den Demo-Riegel deshalb ebenfalls selbst.
-// Ohne ihn liefe der POST-Handler in der Demo durch: er schreibt nach
-// finances und legt eine PDF-Datei ab.
+// Anmeldung, Rolle, Kontostatus und Demo-Riegel wie auf jeder anderen
+// Seite. Frueher pruefte diese Datei nur admin_logged_in selbst - die
+// Rolle staff konnte so Rechnungen erzeugen, obwohl invoice.php nur fuer
+// admin/accounting freigegeben ist.
+require_once 'includes/auth.php';
+// auth.php riegelt die Demo schon ab; der ausdrueckliche Aufruf bleibt,
+// damit tools/check_demo.php ihn hier sieht und niemand ihn vermisst.
 demo_guard();
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+}
 
 // PRÜFUNG: Ist der Composer-Autoloader vorhanden?
 if (!file_exists(__DIR__ . '/vendor/autoload.php')) {

@@ -87,7 +87,8 @@ try {
 
 // Deadlines (nächste 14 Tage + überfällig)
 try {
-    $out['deadlines'] = $pdo->query("
+    // Rechnungen nur fuer Rollen, die die Finanzen sehen duerfen.
+    $_dl_stmt = $pdo->prepare("
         SELECT title, DATEDIFF(deadline, CURDATE()) AS days_left
         FROM tasks
         WHERE deleted_at IS NULL AND status != 'Erledigt' AND deadline IS NOT NULL AND deadline > '0000-00-00'
@@ -95,12 +96,14 @@ try {
         UNION ALL
         SELECT f.title, DATEDIFF(f.due_date, CURDATE())
         FROM finances f
-        WHERE f.type = 'INCOME' AND f.status IN ('Offen','Überfällig')
+        WHERE ? = 1 AND f.type = 'INCOME' AND f.status IN ('Offen','Überfällig')
           AND f.deleted_at IS NULL
           AND f.due_date IS NOT NULL AND f.due_date > '0000-00-00'
           AND f.due_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
         ORDER BY days_left ASC LIMIT 12
-    ")->fetchAll(PDO::FETCH_ASSOC);
+    ");
+    $_dl_stmt->execute([darf_sehen('finances.php') ? 1 : 0]);
+    $out['deadlines'] = $_dl_stmt->fetchAll(PDO::FETCH_ASSOC);
     $out['deadlines_count'] = count($out['deadlines']);
 } catch (Throwable $e) { $out['deadlines'] = []; $out['deadlines_count'] = 0; }
 

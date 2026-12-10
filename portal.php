@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/logging.php';
 require_once __DIR__ . '/includes/mail_log.php';
 require_once 'includes/upload_helper.php';
 require_once __DIR__ . '/includes/portal_upload.php';
+require_once __DIR__ . '/includes/html_sanitize.php';
 require_once 'includes/session.php';
 require_once 'includes/csrf.php';
 require_once 'includes/invoice_payments.php';
@@ -183,6 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->prepare("UPDATE contacts SET portal_pin=?, portal_pin_attempts=0, portal_pin_locked_until=NULL WHERE id=?")
                 ->execute([password_hash($pin, PASSWORD_DEFAULT), $client['id']]);
+            session_regenerate_id(true);
             $_SESSION[$_sess_key] = true;
             log_event($pdo, 'PORTAL_PIN_SET', "{$client['name']} hat einen Zugangscode vergeben.");
             header("Location: portal?token=$token"); exit();
@@ -209,6 +211,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!demo_mode()) {
                     $pdo->prepare("UPDATE contacts SET portal_pin_attempts=0, portal_pin_locked_until=NULL WHERE id=?")->execute([$client['id']]);
                 }
+                // Neue Sitzungs-ID nach der Anmeldung (Session-Fixation).
+                session_regenerate_id(true);
                 $_SESSION[$_sess_key] = true;
                 header("Location: portal?token=$token"); exit();
             } elseif (demo_mode()) {
@@ -488,6 +492,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Allgemeines Projekt-Feedback
     if (isset($_POST['send_feedback'])) {
+        // Projektnummer kommt aus dem Formular: ohne diese Pruefung liess
+        // sich das Feedback eines fremden Projekts ueberschreiben.
+        if (!portal_darf_projekt($pdo, (int)($_POST['task_id'] ?? 0), (int)$client['id'])) {
+            header("Location: portal?token=$token"); exit();
+        }
         $pdo->prepare("UPDATE tasks SET client_feedback=?,feedback_seen=0,feedback_by_contact_id=?,feedback_by_name=?,feedback_at=NOW() WHERE id=?")->execute([$_POST['feedback'], $client['id'], $client['name'], (int)$_POST['task_id']]);
         log_event($pdo, 'PORTAL_FEEDBACK', "Kunde {$client['name']} sendete Projekt-Feedback.");
         header("Location: portal?token=$token&msg=feedback"); exit();
@@ -792,6 +801,9 @@ $wiki_articles = [];
 $wiki_stmt = $pdo->prepare("SELECT wa.* FROM wiki_articles wa JOIN wiki_client_shares wcs ON wa.id=wcs.article_id WHERE wcs.contact_id=? ORDER BY wa.is_pinned DESC, wa.created_at DESC");
 $wiki_stmt->execute([$client['id']]);
 $wiki_articles = $wiki_stmt->fetchAll(PDO::FETCH_ASSOC);
+// Artikelinhalt ist Editor-HTML und landet per innerHTML im Modal.
+foreach ($wiki_articles as &$_wa) { $_wa['content'] = html_bereinigen($_wa['content']); }
+unset($_wa);
 if (!empty($wiki_articles)) {
     $wids    = array_column($wiki_articles, 'id');
     $wph     = implode(',', array_fill(0, count($wids), '?'));
@@ -2578,13 +2590,17 @@ function updatePortalPrio(ticketId, sel) {
 })();
 
 // ── WIKI MODAL ──
+// Text fuer innerHTML maskieren (Tags, Dateinamen kommen vom Benutzer).
+function escHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 function openPortalWikiModal(art) {
     document.getElementById('pw_category').textContent = art.category || '';
     document.getElementById('pw_title').textContent    = art.title    || '';
     document.getElementById('pw_content').innerHTML    = art.content  || '';
     let tagsHtml = '';
     if (art.tags && art.tags.trim()) {
-        art.tags.split(',').forEach(t => { tagsHtml += `<span class="badge bg-light text-muted border me-1 fw-normal">${t.trim()}</span>`; });
+        art.tags.split(',').forEach(t => { tagsHtml += `<span class="badge bg-light text-muted border me-1 fw-normal">${escHtml(t.trim())}</span>`; });
     }
     document.getElementById('pw_tags').innerHTML = tagsHtml;
     const attCont = document.getElementById('pw_attachments');
@@ -2598,7 +2614,7 @@ function openPortalWikiModal(art) {
             html += `<div class="btn-group shadow-sm me-2 mb-2">`;
             const wUrl = `file?type=wiki&id=${a.id}&token=${PORTAL_TOKEN}`;
             if (viewable) html += `<a href="${wUrl}" target="_blank" class="btn btn-sm btn-outline-secondary" title="Ansehen"><i class="bi bi-eye"></i></a>`;
-            html += `<a href="${wUrl}&dl=1" download class="btn btn-sm btn-outline-primary fw-semibold"><i class="bi ${icon} me-1"></i>${a.file_name}</a></div>`;
+            html += `<a href="${wUrl}&dl=1" download class="btn btn-sm btn-outline-primary fw-semibold"><i class="bi ${icon} me-1"></i>${escHtml(a.file_name)}</a></div>`;
         });
         attList.innerHTML = html;
         attCont.style.display = 'block';
