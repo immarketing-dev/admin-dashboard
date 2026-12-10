@@ -62,6 +62,7 @@ function portal_notify_arten(): array
         // fuer beide: wer keine Mail zum neuen Dokument will, will auch
         // die zum Abschluss nicht ohne Weiteres.
         'document_send'      => ['setting' => 'notify_document_client',  'template' => 'document_send'],
+        'document_info'      => ['setting' => 'notify_document_client',  'template' => 'document_info'],
         'document_completed' => ['setting' => 'notify_document_client',  'template' => 'document_completed'],
     ];
 }

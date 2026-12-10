@@ -9,6 +9,12 @@ private history.
 ## [Unreleased]
 
 ### Added
+- **Documents: recipients "for information only".** When adding a
+  recipient you choose "Signs" or "For information only". Information
+  recipients see and download the document in the portal and get their
+  own mail, but cannot sign or decline. If only you sign (e.g. a one-way
+  NDA), sending completes the document at once and the final PDF goes to
+  everyone. Sending needs at least one signing party.
 - **NDA template for concept and image material.** A one-way NDA in which
   the contractor commits to the client: no portfolio or reference use,
   use only for the quote and the agreed image work, deletion after the

@@ -910,7 +910,7 @@ $active_proj_count = count(array_filter($projects, fn($p) => $p['status'] !== 'E
 // angesehen - einmalig, mit Zeit und Adresse im Protokoll; in der Demo
 // schreibt dok_als_angesehen() nichts.
 $dokumente = dok_portal_liste($pdo, (int)$client['id']);
-$dok_offen = count(array_filter($dokumente, fn($d) => $d['status'] === 'sent' && in_array($d['signer_status'], ['pending', 'viewed'], true)));
+$dok_offen = count(array_filter($dokumente, fn($d) => $d['status'] === 'sent' && ($d['signer_role'] ?? 'signer') === 'signer' && in_array($d['signer_status'], ['pending', 'viewed'], true)));
 $dok_auf   = (int)($_GET['doc'] ?? 0);
 foreach ($dokumente as $_d) {
     if ((int)$_d['id'] === $dok_auf && $_d['signer_status'] === 'pending') {
@@ -1945,7 +1945,9 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
       </div>
 
       <?php foreach ($dokumente as $d):
-        $_offen_d   = $d['status'] === 'sent' && in_array($d['signer_status'], ['pending', 'viewed'], true);
+        // Empfaenger "nur zur Kenntnis" sehen und laden, unterschreiben aber nicht.
+        $_nur_info  = ($d['signer_role'] ?? 'signer') === 'cc';
+        $_offen_d   = !$_nur_info && $d['status'] === 'sent' && in_array($d['signer_status'], ['pending', 'viewed'], true);
         $_frist_um  = !empty($d['expires_at']) && $d['expires_at'] < date('Y-m-d');
         $_kann      = $_offen_d && !$_frist_um;
         $_auf       = $dok_auf === (int) $d['id'];
@@ -1964,8 +1966,9 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
             <?php
               $_badge = $d['status'] === 'completed' ? ['var(--state-success-bg)', 'var(--state-success-fg)', t('Unterschrieben')]
                       : ($d['status'] === 'declined' ? ['var(--state-danger-bg)', 'var(--state-danger-fg)', t('Abgelehnt')]
+                      : ($_nur_info ? ['var(--surface-subtle)', 'var(--text-muted)', t('Zur Kenntnis')]
                       : ($d['signer_status'] === 'signed' ? ['var(--state-success-bg)', 'var(--state-success-fg)', t('Von Ihnen unterschrieben')]
-                      : ['var(--state-warn-bg)', 'var(--state-warn-fg)', t('Bitte unterschreiben')]));
+                      : ['var(--state-warn-bg)', 'var(--state-warn-fg)', t('Bitte unterschreiben')])));
             ?>
             <span class="badge rounded-pill px-3 py-1" style="background:<?= $_badge[0] ?>;color:<?= $_badge[1] ?>;"><?= htmlspecialchars($_badge[2]) ?></span>
           </div>
@@ -2015,6 +2018,9 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
           </div>
           <?php if ($_offen_d && $_frist_um): ?>
             <div class="small text-muted mt-2"><i class="bi bi-info-circle me-1"></i><?= te('Die Frist ist abgelaufen – bitte melden Sie sich bei uns.') ?></div>
+          <?php endif; ?>
+          <?php if ($_nur_info && $d['status'] === 'sent'): ?>
+            <div class="small text-muted mt-2"><i class="bi bi-info-circle me-1"></i><?= te('Sie erhalten dieses Dokument zur Kenntnis – eine Unterschrift von Ihnen ist nicht nötig. Sobald alle Unterschriften vorliegen, bekommen Sie das fertige Dokument.') ?></div>
           <?php endif; ?>
           <?php if ($d['signer_status'] === 'signed' && $d['status'] === 'sent'): ?>
             <div class="small mt-2" style="color:var(--state-success-fg);"><i class="bi bi-check2-circle me-1"></i><?= te('Danke! Sobald alle Parteien unterschrieben haben, erhalten Sie das fertige Dokument.') ?></div>

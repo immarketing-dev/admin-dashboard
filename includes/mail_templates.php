@@ -99,6 +99,14 @@ function mail_templates(): array
             'body'    => t("Hallo {{kunde}},\n\nin Ihrem Portal liegt ein Dokument zur Unterschrift bereit:\n{{titel}} ({{nummer}})\n\n{{nachricht}}\n\nBitte unterschreiben bis: {{frist}}\n\nSie können das Dokument im Portal lesen, herunterladen und direkt elektronisch unterschreiben."),
             'button'  => t('Dokument im Portal ansehen'),
         ],
+        'document_info' => [
+            'label'   => 'Neues Dokument zur Kenntnis',
+            'hint'    => 'Geht an Empfänger, die ein Dokument nur zur Kenntnis erhalten und nicht unterschreiben.',
+            'vars'    => ['kunde', 'titel', 'nummer', 'nachricht', 'firma'],
+            'subject' => t('{{firma}}: Neues Dokument – {{titel}}'),
+            'body'    => t("Hallo {{kunde}},\n\nin Ihrem Portal liegt ein Dokument für Sie bereit:\n{{titel}} ({{nummer}})\n\n{{nachricht}}\n\nSie erhalten es zur Kenntnis, eine Unterschrift von Ihnen ist nicht erforderlich. Sobald alle Unterschriften vorliegen, bekommen Sie das fertige Dokument per E-Mail."),
+            'button'  => t('Dokument im Portal ansehen'),
+        ],
         'document_completed' => [
             'label'   => 'Dokument vollständig unterschrieben',
             'hint'    => 'Geht an alle Parteien, sobald alle unterschrieben haben – mit dem unterschriebenen PDF im Anhang.',
