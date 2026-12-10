@@ -119,7 +119,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             dok_zurueck($id, t('%d Platzhalter eingesetzt.', $n));
 
         case 'add_signer':
-            $ok = dok_unterzeichner_hinzufuegen($pdo, $id, (int) ($_POST['contact_id'] ?? 0), $dok_wer);
+            $ok = dok_unterzeichner_hinzufuegen($pdo, $id, (int) ($_POST['contact_id'] ?? 0), $dok_wer,
+                                                ($_POST['role'] ?? '') === 'cc' ? 'cc' : 'signer');
             dok_zurueck($id, $ok ? t('Empfänger hinzugefügt.') : t('Empfänger konnte nicht hinzugefügt werden.'), $ok ? 'success' : 'danger');
 
         case 'remove_signer':
@@ -162,7 +163,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $erg = dok_senden($pdo, $id, $dok_wer);
             if (!$erg['ok']) dok_zurueck($id, $erg['fehler'], 'danger');
             log_event($pdo, 'DOCUMENT_SENT', "Dokument {$doc['doc_number']} zur Unterschrift gesendet.");
-            $text = t('Zur Unterschrift freigegeben. %d E-Mail(s) verschickt.', $erg['gesendet']);
+            $text = !empty($erg['abgeschlossen'])
+                ? t('Gesendet und abgeschlossen: alle Unterschriften liegen vor. Das fertige PDF ging an alle Empfänger.')
+                : t('Zur Unterschrift freigegeben. %d E-Mail(s) verschickt.', $erg['gesendet']);
             if ($erg['ohne_mail']) {
                 $text .= ' ' . t('Ohne E-Mail (abbestellt, keine Adresse oder Versand aus): %s – bitte den Portallink selbst schicken.', implode(', ', $erg['ohne_mail']));
             }
@@ -568,7 +571,11 @@ require 'includes/layout_start.php';
                 </div>
                 <div class="text-muted small"><?= $s['party'] === 'admin' ? te('Für die eigene Firma') : htmlspecialchars((string) $s['email']) ?></div>
               </div>
+              <?php if ($s['role'] === 'cc'): ?>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis align-self-start"><?= te('Zur Kenntnis') ?><?= $s['status'] === 'viewed' ? ' · ' . te('Angesehen') : '' ?></span>
+              <?php else: ?>
               <span class="badge <?= htmlspecialchars(dok_status_klasse($s['status'])) ?> align-self-start"><?= htmlspecialchars(dok_unterzeichner_status_label($s['status'])) ?></span>
+              <?php endif; ?>
             </div>
             <?php
               $_k = null;
@@ -606,9 +613,19 @@ require 'includes/layout_start.php';
                   <option value="<?= (int) $k['id'] ?>"><?= htmlspecialchars($k['name'] . ($k['company'] ? ' (' . $k['company'] . ')' : '')) ?></option>
                 <?php endforeach; ?>
               </select>
-              <button class="btn btn-outline-primary"><i class="bi bi-plus-lg"></i></button>
+              <button class="btn btn-outline-primary" aria-label="<?= te('Empfänger hinzufügen') ?>"><i class="bi bi-plus-lg"></i></button>
             </div>
-            <div class="form-text"><?= te('Mehrere Empfänger unterschreiben in beliebiger Reihenfolge.') ?></div>
+            <div class="d-flex gap-3 mt-2 small" role="radiogroup" aria-label="<?= te('Rolle des Empfängers') ?>">
+              <div class="form-check m-0">
+                <input class="form-check-input" type="radio" name="role" id="add_r_s" value="signer" checked>
+                <label class="form-check-label" for="add_r_s"><?= te('Unterschreibt') ?></label>
+              </div>
+              <div class="form-check m-0">
+                <input class="form-check-input" type="radio" name="role" id="add_r_c" value="cc">
+                <label class="form-check-label" for="add_r_c"><?= te('Nur zur Kenntnis') ?></label>
+              </div>
+            </div>
+            <div class="form-text"><?= te('Mehrere Empfänger unterschreiben in beliebiger Reihenfolge. „Nur zur Kenntnis“ sieht und lädt das Dokument im Portal, ohne zu unterschreiben.') ?></div>
           </form>
         <?php endif; ?>
       </div>

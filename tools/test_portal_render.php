@@ -303,6 +303,18 @@ $html = pruefe($db_pfad, ['token' => $TOK, 'doc' => (string) $dok], 'dokument en
 enthaelt($html, 'Sign bindingly', 'dokument englisch: Knopf uebersetzt');
 enthaelt($html, 'Tip: rotate your device for more space.', 'dokument englisch: Drehen-Hinweis');
 
+// Nur zur Kenntnis: sichtbar, aber ohne Unterschreiben/Ablehnen.
+$pdo->exec("UPDATE document_signers SET role = 'cc' WHERE document_id = $dok");
+$html = pruefe($db_pfad, ['token' => $TOK], 'dokument cc liste', $SITZUNG);
+enthaelt($html, 'Zur Kenntnis', 'dokument cc: Badge in der Liste');
+$html = pruefe($db_pfad, ['token' => $TOK, 'doc' => (string) $dok], 'dokument cc offen', $SITZUNG);
+enthaelt($html, '<h2>Vereinbarung</h2>', 'dokument cc: Text lesbar');
+enthaelt($html, 'eine Unterschrift von Ihnen ist nicht nötig', 'dokument cc: Hinweis');
+enthaelt_nicht($html, 'value="sign_document"', 'dokument cc: kein Unterschriftsformular');
+enthaelt_nicht($html, 'value="decline_document"', 'dokument cc: kein Ablehnen');
+enthaelt($html, 'file?type=document&amp;id=' . $dok, 'dokument cc: PDF-Download');
+$pdo->exec("UPDATE document_signers SET role = 'signer' WHERE document_id = $dok");
+
 // ── Auf englischer Oberflaeche ──────────────────────────────────────
 $html = pruefe($db_pfad, ['token' => $TOK], 'englisch', $SITZUNG, 'en');
 enthaelt($html, 'Sign out', 'englisch: Abmelden uebersetzt');

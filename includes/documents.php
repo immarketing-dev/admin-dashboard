@@ -395,9 +395,16 @@ function dok_upload_speichern(PDO $pdo, int $id, string $tmp, string $original, 
     return null;
 }
 
-/** Fuegt einen Kontakt als Unterzeichner hinzu (nur im Entwurf). */
-function dok_unterzeichner_hinzufuegen(PDO $pdo, int $doc_id, int $contact_id, string $actor): bool
+/** Rollen eines Empfaengers: unterschreibt oder erhaelt das Dokument nur zur Kenntnis. */
+const DOK_ROLLEN = ['signer', 'cc'];
+
+/**
+ * Fuegt einen Kontakt als Empfaenger hinzu (nur im Entwurf).
+ * $rolle 'signer' = muss unterschreiben, 'cc' = nur zur Kenntnis.
+ */
+function dok_unterzeichner_hinzufuegen(PDO $pdo, int $doc_id, int $contact_id, string $actor, string $rolle = 'signer'): bool
 {
+    if (!in_array($rolle, DOK_ROLLEN, true)) return false;
     $doc = dok_laden($pdo, $doc_id);
     if ($doc === null || $doc['status'] !== 'draft') return false;
 
@@ -413,9 +420,10 @@ function dok_unterzeichner_hinzufuegen(PDO $pdo, int $doc_id, int $contact_id, s
     $n = $pdo->prepare("SELECT COUNT(*) FROM document_signers WHERE document_id = ? AND party = 'contact'");
     $n->execute([$doc_id]);
     $pdo->prepare("INSERT INTO document_signers (document_id, party, contact_id, role, sort_order, name, email, status)
-                   VALUES (?, 'contact', ?, 'signer', ?, ?, ?, 'pending')")
-        ->execute([$doc_id, $contact_id, (int) $n->fetchColumn() + 1, (string) $k['name'], (string) ($k['email'] ?? '')]);
-    dok_ereignis($pdo, $doc_id, 'signer_added', ['actor' => $actor, 'detail' => (string) $k['name'],
+                   VALUES (?, 'contact', ?, ?, ?, ?, ?, 'pending')")
+        ->execute([$doc_id, $contact_id, $rolle, (int) $n->fetchColumn() + 1, (string) $k['name'], (string) ($k['email'] ?? '')]);
+    dok_ereignis($pdo, $doc_id, 'signer_added', ['actor' => $actor,
+                                                 'detail' => (string) $k['name'] . ($rolle === 'cc' ? ' (nur zur Kenntnis)' : ''),
                                                  'signer_id' => (int) $pdo->lastInsertId()]);
     return true;
 }
@@ -667,6 +675,10 @@ function dok_senden(PDO $pdo, int $id, string $actor): array
     if ($kontakte === []) {
         return ['ok' => false, 'fehler' => t('Bitte mindestens einen Empfänger hinzufügen.')];
     }
+    // Irgendjemand muss unterschreiben - sonst gaebe es nichts abzuschliessen.
+    if (!array_filter($alle, static fn($s) => $s['role'] === 'signer')) {
+        return ['ok' => false, 'fehler' => t('Mindestens eine Partei muss unterschreiben – Sie selbst oder ein Empfänger.')];
+    }
     // Unterschrieben wird im Portal - ohne Zugang dorthin kaeme der
     // Empfaenger nie an das Dokument.
     $ohne = $pdo->prepare("SELECT c.name FROM document_signers s JOIN contacts c ON c.id = s.contact_id
@@ -693,6 +705,12 @@ function dok_senden(PDO $pdo, int $id, string $actor): array
     dok_ereignis($pdo, $id, 'sent', ['actor' => $actor, 'doc_sha256' => $doc['base_sha256'], 'ip' => log_client_ip(),
                                      'detail' => implode(', ', array_column($kontakte, 'name'))]);
 
+    // Haben schon alle Unterzeichner unterschrieben (z. B. nur Sie, die
+    // Empfaenger sind zur Kenntnis), ist das Dokument sofort fertig. Dann
+    // geht nur die Abschluss-Mail mit dem PDF hinaus, keine Einladung.
+    if (dok_abschliessen($pdo, $id)) {
+        return ['ok' => true, 'gesendet' => count($kontakte), 'ohne_mail' => [], 'abgeschlossen' => true];
+    }
     $erg = dok_mail_versand($pdo, dok_laden($pdo, $id));
     return ['ok' => true, 'gesendet' => $erg['gesendet'], 'ohne_mail' => $erg['ohne']];
 }
@@ -710,12 +728,12 @@ function dok_portal_liste(PDO $pdo, int $contact_id): array
     $st = $pdo->prepare("SELECT d.id, d.doc_number, d.title, d.kind, d.source, d.status, d.message, d.expires_at,
                                 d.sent_at, d.completed_at, d.base_sha256, d.content_snapshot, d.base_path,
                                 d.final_path, d.cert_path, d.original_name,
-                                s.id AS signer_id, s.status AS signer_status, s.signed_at, s.decline_reason
+                                s.id AS signer_id, s.status AS signer_status, s.role AS signer_role, s.signed_at, s.decline_reason
                            FROM document_signers s
                            JOIN documents d ON d.id = s.document_id
                           WHERE s.contact_id = ? AND s.party = 'contact' AND d.deleted_at IS NULL
                             AND d.status IN ('sent', 'completed', 'declined')
-                          ORDER BY CASE WHEN d.status = 'sent' AND s.status IN ('pending', 'viewed') THEN 0 ELSE 1 END,
+                          ORDER BY CASE WHEN d.status = 'sent' AND s.role = 'signer' AND s.status IN ('pending', 'viewed') THEN 0 ELSE 1 END,
                                    d.sent_at DESC, d.id DESC");
     $st->execute([$contact_id]);
     return $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -849,7 +867,7 @@ function dok_unterschreiben(PDO $pdo, int $signer_id, array $d): array
                                SET status = 'signed', signed_at = ?, typed_name = ?, signature_path = ?, signature_sha256 = ?,
                                    doc_sha256_at_signing = ?, consent_text = ?, ip = ?, user_agent = ?, pin_confirmed = ?,
                                    user_id = COALESCE(?, user_id)
-                             WHERE id = ? AND status IN ('pending', 'viewed')");
+                             WHERE id = ? AND role = 'signer' AND status IN ('pending', 'viewed')");
         $u->execute([$jetzt, mb_substr($name, 0, 255), $rel, $bild_hash, $soll, (string) $d['consent_text'],
                      $d['ip'] ?? null, isset($d['user_agent']) ? mb_substr((string) $d['user_agent'], 0, 500) : null,
                      !empty($d['pin_confirmed']) ? 1 : 0, $d['user_id'] ?? null, $signer_id]);
@@ -895,7 +913,7 @@ function dok_ablehnen(PDO $pdo, int $signer_id, string $grund, string $actor, ?s
     $ok = dok_transaktion($pdo, function () use ($pdo, $signer_id, $doc_id, $grund, $actor, $ip, $ua) {
         dok_zeile_sperren($pdo, $doc_id);
         $u = $pdo->prepare("UPDATE document_signers SET status = 'declined', decline_reason = ?, ip = ?, user_agent = ?
-                             WHERE id = ? AND status IN ('pending', 'viewed')");
+                             WHERE id = ? AND role = 'signer' AND status IN ('pending', 'viewed')");
         $u->execute([$grund, $ip, $ua !== null ? mb_substr($ua, 0, 500) : null, $signer_id]);
         if ($u->rowCount() !== 1) return false;
         $pdo->prepare("UPDATE documents SET status = 'declined' WHERE id = ? AND status = 'sent'")->execute([$doc_id]);
@@ -1031,14 +1049,15 @@ function dok_mail_versand(PDO $pdo, array $doc): array
     $frist = !empty($doc['expires_at']) ? date('d.m.Y', strtotime((string) $doc['expires_at'])) : '';
     foreach (dok_unterzeichner($pdo, (int) $doc['id']) as $s) {
         if ($s['party'] !== 'contact' || $s['contact_id'] === null) continue;
-        $n = portal_benachrichtigen_kontakt($pdo, 'document_send', (int) $s['contact_id'], [
+        $art = $s['role'] === 'cc' ? 'document_info' : 'document_send';
+        $n = portal_benachrichtigen_kontakt($pdo, $art, (int) $s['contact_id'], [
             'titel' => (string) $doc['title'], 'nummer' => (string) $doc['doc_number'],
             'nachricht' => (string) $doc['message'], 'frist' => $frist,
         ]);
         if ($n > 0) {
             $gesendet++;
             dok_ereignis($pdo, (int) $doc['id'], 'mail', ['signer_id' => (int) $s['id'], 'actor' => 'System',
-                                                         'detail' => 'document_send → ' . (string) $s['email']]);
+                                                         'detail' => $art . ' → ' . (string) $s['email']]);
         } else {
             $ohne[] = (string) $s['name'];
         }

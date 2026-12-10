@@ -2533,8 +2533,8 @@ return [
         => "Add recipient",
     "Kontakt wählen …"
         => "Choose a contact …",
-    "Mehrere Empfänger unterschreiben in beliebiger Reihenfolge."
-        => "Several recipients sign in any order.",
+    "Mehrere Empfänger unterschreiben in beliebiger Reihenfolge. „Nur zur Kenntnis“ sieht und lädt das Dokument im Portal, ohne zu unterschreiben."
+        => "Several recipients sign in any order. “For information only” can view and download the document in the portal without signing.",
     "Als eigene Vorlage speichern"
         => "Save as own template",
     "Einfache elektronische Signatur (eIDAS Art. 3 Nr. 10). Ausreichend für formfreie Verträge, NDAs und die AVV (Textform). Nicht ausreichend, wo das Gesetz die Schriftform verlangt – etwa für Befristungen im Arbeitsvertrag, Kündigungen von Arbeitsverhältnissen oder Bürgschaften von Nichtkaufleuten."
@@ -2863,4 +2863,22 @@ return [
         => "Non-disclosure agreement, one-way – concept and image material (NDA)",
     "Sie verpflichten sich gegenüber der Auftraggeberin: kein Portfolio, nur für Angebot und Auftrag, Löschung nach Projektende, 3 Jahre Nachwirkung. Abschnitt 1 vor dem Sperren an das Projekt anpassen."
         => "You commit to the client: no portfolio use, only for quote and order, deletion after the project, 3 years after-effect. Adapt section 1 to the project before locking.",
+    "Gesendet und abgeschlossen: alle Unterschriften liegen vor. Das fertige PDF ging an alle Empfänger."
+        => "Sent and completed: all signatures are in. The final PDF was sent to all recipients.",
+    "Zur Kenntnis"
+        => "For information",
+    "Rolle des Empfängers"
+        => "Recipient role",
+    "Unterschreibt"
+        => "Signs",
+    "Nur zur Kenntnis"
+        => "For information only",
+    "Sie erhalten dieses Dokument zur Kenntnis – eine Unterschrift von Ihnen ist nicht nötig. Sobald alle Unterschriften vorliegen, bekommen Sie das fertige Dokument."
+        => "You receive this document for your information – no signature is needed from you. Once all signatures are in, you will receive the final document.",
+    "Mindestens eine Partei muss unterschreiben – Sie selbst oder ein Empfänger."
+        => "At least one party must sign – you or a recipient.",
+    "{{firma}}: Neues Dokument – {{titel}}"
+        => "{{firma}}: New document – {{titel}}",
+    "Hallo {{kunde}},\n\nin Ihrem Portal liegt ein Dokument für Sie bereit:\n{{titel}} ({{nummer}})\n\n{{nachricht}}\n\nSie erhalten es zur Kenntnis, eine Unterschrift von Ihnen ist nicht erforderlich. Sobald alle Unterschriften vorliegen, bekommen Sie das fertige Dokument per E-Mail."
+        => "Hello {{kunde}},\n\na document is waiting for you in your portal:\n{{titel}} ({{nummer}})\n\n{{nachricht}}\n\nIt is for your information, no signature is required from you. Once all signatures are in, you will receive the final document by email.",
 ];

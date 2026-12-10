@@ -246,6 +246,53 @@ $checks['Upload: Original bytegenau'] = hash_file('sha256', $tmp . '/' . $d5['ba
 @unlink($pdfdatei);
 @unlink($tmp . '/kein.pdf');
 
+// --- Nur zur Kenntnis (cc) -----------------------------------------------
+// Nur Sie unterschreiben, die Kundin bekommt das Dokument zur Kenntnis.
+$id6 = dok_anlegen($pdo, ['title' => 'Einseitige NDA', 'body' => 'Text', 'contact_ids' => [], 'admin_signature_required' => true, 'actor' => 'Admin']);
+$checks['cc: unbekannte Rolle abgewiesen'] = dok_unterzeichner_hinzufuegen($pdo, $id6, $anna, 'Admin', 'boss') === false;
+$checks['cc: Empfaenger zur Kenntnis hinzufuegen'] = dok_unterzeichner_hinzufuegen($pdo, $id6, $anna, 'Admin', 'cc') === true;
+$s6 = dok_unterzeichner($pdo, $id6);
+$checks['cc: Rolle gespeichert'] = count($s6) === 2 && $s6[1]['role'] === 'cc';
+dok_sperren($pdo, $id6, 'Admin');
+$d6 = dok_laden($pdo, $id6);
+dok_unterschreiben($pdo, (int) $s6[0]['id'], ['typed_name' => 'Max Admin', 'signatur' => $sig, 'zustimmung' => true,
+                   'doc_sha256' => $d6['base_sha256'], 'consent_text' => 'ok', 'user_id' => null, 'actor' => 'Admin']);
+$GESENDET = [];
+$r = dok_senden($pdo, $id6, 'Admin');
+$checks['cc: nur Admin unterschreibt -> sofort abgeschlossen'] = $r['ok'] && !empty($r['abgeschlossen'])
+    && dok_laden($pdo, $id6)['status'] === 'completed';
+$checks['cc: Abschluss-Mail mit PDF an die Kundin, keine Einladung'] = count($GESENDET) >= 1
+    && in_array('anna@example.test', array_column($GESENDET, 'to'), true);
+
+// Nur Empfaenger zur Kenntnis, niemand unterschreibt: Senden scheitert.
+$id7 = dok_anlegen($pdo, ['title' => 'Info', 'body' => 'Text', 'contact_ids' => [], 'actor' => 'Admin']);
+dok_unterzeichner_hinzufuegen($pdo, $id7, $anna, 'Admin', 'cc');
+dok_sperren($pdo, $id7, 'Admin');
+$r = dok_senden($pdo, $id7, 'Admin');
+$checks['cc: ohne Unterzeichner kein Versand'] = !$r['ok'] && dok_laden($pdo, $id7)['status'] === 'locked';
+
+// Bruno unterschreibt, Anna zur Kenntnis: Anna kann weder unterschreiben noch ablehnen.
+$id8 = dok_anlegen($pdo, ['title' => 'Gemischt', 'body' => 'Text', 'contact_ids' => [$bruno], 'actor' => 'Admin']);
+dok_unterzeichner_hinzufuegen($pdo, $id8, $anna, 'Admin', 'cc');
+dok_sperren($pdo, $id8, 'Admin');
+$GESENDET = [];
+$r = dok_senden($pdo, $id8, 'Admin');
+$checks['cc: gemischt senden klappt'] = $r['ok'] && empty($r['abgeschlossen']) && $r['gesendet'] === 2;
+$mail_anna = array_values(array_filter($GESENDET, static fn($m) => ($m['to'] ?? '') === 'anna@example.test'));
+$checks['cc: Mail zur Kenntnis statt Einladung'] = count($mail_anna) === 1
+    && strpos((string) ($mail_anna[0]['subject'] ?? ''), 'Neues Dokument') !== false;
+$d8 = dok_laden($pdo, $id8);
+$asid8 = (int) $pdo->query("SELECT id FROM document_signers WHERE document_id = $id8 AND contact_id = $anna")->fetchColumn();
+$bsid8 = (int) $pdo->query("SELECT id FROM document_signers WHERE document_id = $id8 AND contact_id = $bruno")->fetchColumn();
+$checks['cc: kann nicht unterschreiben'] = !dok_unterschreiben($pdo, $asid8, ['doc_sha256' => $d8['base_sha256']] + $basis)['ok'];
+$checks['cc: kann nicht ablehnen'] = !dok_ablehnen($pdo, $asid8, 'nein', 'Anna Muster', '203.0.113.5', 'Test')['ok']
+    && dok_laden($pdo, $id8)['status'] === 'sent';
+$liste8 = array_values(array_filter(dok_portal_liste($pdo, $anna), static fn($d) => (int) $d['id'] === $id8));
+$checks['cc: im Portal sichtbar mit Rolle'] = count($liste8) === 1 && $liste8[0]['signer_role'] === 'cc';
+$r = dok_unterschreiben($pdo, $bsid8, ['typed_name' => 'Bruno Beispiel', 'doc_sha256' => $d8['base_sha256']] + $basis);
+$checks['cc: letzte Pflicht-Unterschrift schliesst ab'] = $r['ok'] && $r['abgeschlossen']
+    && dok_laden($pdo, $id8)['status'] === 'completed';
+
 // --- Eigene Vorlagen ------------------------------------------------------
 $vid = dok_vorlage_speichern($pdo, 'Meine NDA', 'nda', 'Text {{kunde}}', null);
 $checks['eigene Vorlage gespeichert'] = count(dok_eigene_vorlagen($pdo)) === 1;
