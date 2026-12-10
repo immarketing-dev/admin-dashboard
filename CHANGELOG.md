@@ -9,6 +9,50 @@ private history.
 ## [Unreleased]
 
 ### Added
+- **Documents and contracts with electronic signature (MVP).** New page
+  `documents.php` (roles admin and staff) to send NDAs, contracts and
+  data processing agreements to the client portal and have them signed.
+  A document is either written in a restricted Markdown editor (headings,
+  bold/italic, lists, page break, `{{placeholders}}`) from one of four
+  neutral German templates — mutual NDA, one-way NDA, service agreement
+  framework, short DPA, each marked "Muster – keine Rechtsberatung" and
+  each with a clause on text form and electronic signing — or uploaded as
+  a PDF. States: draft → locked → sent → completed | declined. Locking
+  fills the automatic placeholders, renders the PDF and stores its
+  SHA-256; every signer confirms exactly that hash, and the server checks
+  form, database and file on disk against each other before accepting a
+  signature. Uploaded PDFs stay byte-for-byte unchanged; completion adds
+  a separate signature record bound to them by hash (no FPDI). Several
+  signers sign in any order; only the admin role signs for the company,
+  staff can prepare and send.
+
+  In the portal a new "Documents" tab shows each document, the PDF as a
+  link (no iframe), and a signing dialog: typed name, drawn signature,
+  consent checkbox and the portal PIN again (same failed-attempt counter
+  and 30-minute lock as the login). Declining sets the whole document to
+  declined. The signature pad (`assets/js/signature_pad.js`) uses pointer
+  events with pointer capture, `touch-action: none`, HiDPI scaling and
+  stores points relative to the field, so rotating the phone redraws the
+  signature instead of losing it; strokes are smoothed with quadratic
+  curves and follow pen pressure or speed. The dialog is
+  `modal-fullscreen-sm-down` with 44 px buttons and 16 px inputs (no iOS
+  zoom). The PNG is validated server-side (chunk whitelist, CRCs, nothing
+  after IEND, size limits) and re-encoded with GD when available.
+
+  Every step goes into `document_events` as a hash chain (each entry
+  contains the hash of its predecessor); the panel shows whether the chain
+  is intact. The final PDF carries a signature page and an audit page.
+  Mails: new templates `document_send`, `document_completed` (signed PDF
+  attached), `document_signed_admin`, `document_declined_admin`, with the
+  switches `notify_document_client` and `notify_document_admin`. Files
+  live under the locked `uploads/documents/` and are served through
+  `file.php` (types `document`, `document_final`, `document_sig`).
+  Schema 25 adds `document_templates`, `documents`, `document_signers`,
+  `document_events`. Tests: `test_doc_markup`, `test_documents`,
+  `test_signature_image`, `test_document_pdf`, `test_migration_25`,
+  `test_signature_pad` (Node, skipped without it); `test_file_access`,
+  `test_portal_render` and the demo seed cover the new parts.
+
 - **Separate domain for the client portal.** Settings → Company →
   "Client portal address" (e.g. `https://portal.example.de`, a subdomain
   pointing to the same directory). All portal links — invitation and QR
@@ -277,6 +321,12 @@ private history.
   check 1.
 
 ### Fixed
+- **Portal notification mails arrived as raw HTML.** `mail_versenden_roh()`
+  always sent the body as plain text, but the portal notifications pass
+  the finished HTML frame from `mail_render()` — the customer saw the
+  markup instead of the message. A body starting with `<!DOCTYPE html` is
+  now sent as HTML with a plain-text alternative; everything else stays
+  plain text.
 - **Portal links in notification mails pointed to the main website.**
   `portal_notify.php` built them from `main_website` instead of the panel
   (or now the portal) address, so the button in those mails led nowhere

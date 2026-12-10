@@ -81,6 +81,10 @@ function seitenrechte_vorgabe(): array
         'board.php'      => ['admin', 'staff'],
         'wiki.php'       => ['admin', 'staff'],
         'tickets.php'    => ['admin', 'staff'],
+        // Dokumente zur Unterschrift: Mitarbeit darf erstellen und
+        // senden. Fuer die Firma unterschreiben darf nur die Verwaltung -
+        // das prueft documents.php selbst.
+        'documents.php'  => ['admin', 'staff'],
 
         // Das Geld.
         'finances.php'   => ['admin', 'accounting'],

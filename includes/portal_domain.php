@@ -21,6 +21,12 @@
 /** Skripte, die auf der Portal-Domain erreichbar sind. */
 const PORTAL_DOMAIN_SKRIPTE = ['portal.php', 'file.php', 'event_ics.php'];
 
+/** BASE_URL, falls definiert (Tests und Werkzeuge laden config.php nicht). */
+function panel_basis_url(): string
+{
+    return defined('BASE_URL') ? (string) BASE_URL : '';
+}
+
 /** Die eingetragene Portal-Adresse ohne Schraegstrich am Ende, sonst ''. */
 function portal_url_eingestellt(): string
 {
@@ -29,8 +35,9 @@ function portal_url_eingestellt(): string
     if (!preg_match('#^https?://[^/\s]+#i', $url)) return '';
     // Dieselbe Domain wie das Panel waere eine Selbstaussperrung: die
     // Weiche lieferte dann fuer jede Verwaltungsseite 404.
-    if (BASE_URL !== '' && host_normalisieren((string) parse_url($url, PHP_URL_HOST))
-                        === host_normalisieren((string) parse_url(BASE_URL, PHP_URL_HOST))) {
+    $panel = panel_basis_url();
+    if ($panel !== '' && host_normalisieren((string) parse_url($url, PHP_URL_HOST))
+                      === host_normalisieren((string) parse_url($panel, PHP_URL_HOST))) {
         return '';
     }
     return $url;
@@ -41,7 +48,7 @@ function portal_basis(): string
 {
     $eigen = portal_url_eingestellt();
     if ($eigen !== '') return $eigen;
-    if (BASE_URL !== '') return BASE_URL;
+    if (panel_basis_url() !== '') return panel_basis_url();
     // Rueckfall fuer eine .env ohne BASE_URL: aus der Anfrage ableiten.
     $proto = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
     return $proto . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')

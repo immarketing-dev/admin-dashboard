@@ -1076,6 +1076,143 @@ $pdo->prepare('UPDATE contacts SET portal_notify = 0 WHERE id = ?')->execute([$k
 echo "  1 Kontakt ohne Benachrichtigungen
 ";
 
+// ── Dokumente zur Unterschrift ──────────────────────────────────────
+// Drei Dokumente in drei Zustaenden: eines wartet auf die Kundin, eines
+// ist von beiden Seiten unterschrieben (mit finalem PDF), eines ist noch
+// Entwurf mit offenen Platzhaltern. Dazu zwei eigene Vorlagen.
+//
+// Angelegt und gesperrt wird ueber die echten Funktionen, damit Nummer,
+// PDF, SHA-256 und Protokollkette genau so entstehen wie im Betrieb.
+// Versand, Ansehen und Unterschrift der Kunden sind hier nachgebaut: die
+// echten Funktionen verschicken Mails (an erfundene Adressen) und lesen
+// Einstellungen, die es beim Seed nicht gibt. Die Uhr der Dokumente
+// laeuft ueber $GLOBALS['dok_uhr'] in der Vergangenheit.
+require_once dirname(__DIR__) . '/includes/documents.php';
+require_once __DIR__ . '/lib_test_png.php';
+
+$dok_vorlagen = dok_vorlagen_eingebaut();
+$dok_tpl_nda = dok_vorlage_speichern($pdo, 'NDA Agenturstandard (gegenseitig, mit Vertragsstrafe)', 'nda',
+    doc_vorlage_optionen_anwenden($dok_vorlagen['nda_mutual']['text'], ['vertragsstrafe']), $u['verwaltung']);
+dok_vorlage_speichern($pdo, 'AVV Hosting & Wartung', 'dpa',
+    doc_vorlage_optionen_anwenden($dok_vorlagen['avv']['text'], []), $u['verwaltung']);
+
+/** Unterschrift einer Partei, wie dok_unterschreiben() sie speichert - ohne Mail. */
+$dok_unterschrift = function (int $doc_id, int $signer_id, string $name, float $phase, ?string $ip, string $ua, bool $pin) use ($pdo): void {
+    $doc = dok_laden($pdo, $doc_id);
+    $png = test_png_signatur(1000, 500, $phase);
+    $bild = signatur_pruefen(test_png_data_url($png));
+    $rel = dok_datei_schreiben($doc_id . '_sig_' . $signer_id . '.png', $bild['png']);
+    $bild_hash = hash('sha256', $bild['png']);
+    $pdo->prepare("UPDATE document_signers SET status = 'signed', signed_at = ?, typed_name = ?, signature_path = ?,
+                          signature_sha256 = ?, doc_sha256_at_signing = ?, consent_text = ?, ip = ?, user_agent = ?, pin_confirmed = ?
+                    WHERE id = ?")
+        ->execute([dok_jetzt(), $name, $rel, $bild_hash, $doc['base_sha256'], dok_zustimmungstext($doc), $ip, $ua, $pin ? 1 : 0, $signer_id]);
+    dok_ereignis($pdo, $doc_id, 'signed', [
+        'signer_id' => $signer_id, 'actor' => $name, 'ip' => $ip, 'user_agent' => $ua, 'doc_sha256' => $doc['base_sha256'],
+        'detail' => 'Name: ' . $name . '; Bild-SHA-256: ' . $bild_hash . ($pin ? '; PIN bestätigt' : ''),
+    ]);
+};
+/** Versand, wie dok_senden() ihn protokolliert - ohne Mail. */
+$dok_versand = function (int $doc_id) use ($pdo): void {
+    $doc = dok_laden($pdo, $doc_id);
+    $pdo->prepare("UPDATE documents SET status = 'sent', sent_at = ? WHERE id = ?")->execute([dok_jetzt(), $doc_id]);
+    $namen = [];
+    foreach (dok_unterzeichner($pdo, $doc_id) as $s) {
+        if ($s['party'] !== 'contact') continue;
+        $namen[] = $s['name'];
+    }
+    dok_ereignis($pdo, $doc_id, 'sent', ['actor' => 'Katrin Reuter', 'doc_sha256' => $doc['base_sha256'], 'detail' => implode(', ', $namen)]);
+    foreach (dok_unterzeichner($pdo, $doc_id) as $s) {
+        if ($s['party'] !== 'contact') continue;
+        dok_ereignis($pdo, $doc_id, 'mail', ['signer_id' => (int) $s['id'], 'actor' => 'System', 'detail' => 'document_send → ' . $s['email']]);
+    }
+};
+$dok_angesehen = function (int $doc_id, int $signer_id, string $name, string $ip, string $ua) use ($pdo): void {
+    $pdo->prepare("UPDATE document_signers SET status = 'viewed', viewed_at = ? WHERE id = ?")->execute([dok_jetzt(), $signer_id]);
+    dok_ereignis($pdo, $doc_id, 'viewed', ['signer_id' => $signer_id, 'actor' => $name, 'ip' => $ip, 'user_agent' => $ua,
+                                           'doc_sha256' => dok_laden($pdo, $doc_id)['base_sha256']]);
+};
+$dok_signer = function (int $doc_id, string $party) use ($pdo): int {
+    $st = $pdo->prepare('SELECT id FROM document_signers WHERE document_id = ? AND party = ? ORDER BY id LIMIT 1');
+    $st->execute([$doc_id, $party]);
+    return (int) $st->fetchColumn();
+};
+$ua_mobil = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+$ua_desktop = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+// 1) Abgeschlossen: AVV mit Hofmann & Partner, beide Seiten unterschrieben.
+$GLOBALS['dok_uhr'] = zeit(-21, '10:05');
+$dok_fertig = dok_anlegen($pdo, [
+    'title' => 'Auftragsverarbeitung Website & Hosting', 'kind' => 'dpa', 'task_id' => $p['relaunch'],
+    'body' => doc_vorlage_optionen_anwenden($dok_vorlagen['avv']['text'], []),
+    'contact_ids' => [$k['hofmann']], 'admin_signature_required' => true,
+    'created_by' => $u['verwaltung'], 'actor' => 'Katrin Reuter', 'detail' => 'Vorlage: AVV',
+    'message' => 'Wie besprochen die AVV zum Relaunch - bitte kurz gegenlesen und unterschreiben.',
+]);
+dok_platzhalter_fuellen($pdo, $dok_fertig, [
+    'leistungen' => 'Betrieb und Wartung der Kanzlei-Website samt Kontaktformular',
+    'datenarten' => 'Name, E-Mail-Adresse, Telefonnummer, Inhalt von Kontaktanfragen',
+    'betroffene' => 'Besucher der Website, Mandanten und Interessenten',
+    'toms' => 'TLS-Verschluesselung, Zwei-Faktor-Anmeldung, taegliche verschluesselte Sicherung, Zugriff nur fuer benanntes Personal',
+    'unterauftragnehmer' => 'Beispiel Hosting GmbH, Frankfurt am Main (Serverbetrieb)',
+    'gerichtsstand' => 'Berlin',
+], 'Katrin Reuter');
+$GLOBALS['dok_uhr'] = zeit(-21, '10:40');
+dok_sperren($pdo, $dok_fertig, 'Katrin Reuter');
+$GLOBALS['dok_uhr'] = zeit(-21, '10:42');
+$dok_unterschrift($dok_fertig, $dok_signer($dok_fertig, 'admin'), 'Katrin Reuter', 0.4, null, $ua_desktop, false);
+$GLOBALS['dok_uhr'] = zeit(-21, '10:45');
+$dok_versand($dok_fertig);
+$s_hof = $dok_signer($dok_fertig, 'contact');
+$GLOBALS['dok_uhr'] = zeit(-20, '08:12');
+$dok_angesehen($dok_fertig, $s_hof, 'Lena Hofmann', '198.51.100.23', $ua_mobil);
+$GLOBALS['dok_uhr'] = zeit(-20, '08:19');
+$dok_unterschrift($dok_fertig, $s_hof, 'Lena Hofmann', 1.7, '198.51.100.23', $ua_mobil, true);
+// Abschluss wie dok_abschliessen(), ohne die Mails.
+$GLOBALS['dok_uhr'] = zeit(-20, '08:19');
+$d_f = dok_laden($pdo, $dok_fertig);
+$pdf_f = dok_pdf_abschluss($d_f, dok_unterzeichner($pdo, $dok_fertig), dok_ereignisse($pdo, $dok_fertig),
+                           dok_kette_pruefen($pdo, $dok_fertig)['ok'], dok_wurzel());
+$rel_f = dok_datei_schreiben($dok_fertig . '_final.pdf', $pdf_f);
+$pdo->prepare("UPDATE documents SET status = 'completed', completed_at = ?, final_path = ?, final_sha256 = ? WHERE id = ?")
+    ->execute([dok_jetzt(), $rel_f, hash('sha256', $pdf_f), $dok_fertig]);
+dok_ereignis($pdo, $dok_fertig, 'completed', ['actor' => 'System', 'doc_sha256' => hash('sha256', $pdf_f),
+                                              'detail' => 'Finales PDF, SHA-256 ' . hash('sha256', $pdf_f)]);
+
+// 2) Wartet: NDA mit Weiß Naturkosmetik, wir haben schon unterschrieben,
+//    die Kundin hat das Dokument geoeffnet, aber noch nicht unterschrieben.
+$GLOBALS['dok_uhr'] = zeit(-3, '14:20');
+$dok_wartend = dok_anlegen($pdo, [
+    'title' => 'Geheimhaltung Sortimentsplanung 2027', 'kind' => 'nda', 'task_id' => $p['shop'], 'template_id' => $dok_tpl_nda,
+    'body' => doc_vorlage_optionen_anwenden($dok_vorlagen['nda_mutual']['text'], ['vertragsstrafe']),
+    'contact_ids' => [$k['weiss']], 'admin_signature_required' => true, 'expires_at' => tag(11),
+    'created_by' => $u['verwaltung'], 'actor' => 'Katrin Reuter', 'detail' => 'Vorlage: NDA Agenturstandard',
+    'message' => "Hallo Frau Weiß,\nbevor Sie uns die neue Sortimentsplanung schicken, hier die NDA dazu.",
+]);
+dok_platzhalter_fuellen($pdo, $dok_wartend, [
+    'zweck' => 'Planung und Umsetzung des Sortiments 2027 im Onlineshop',
+    'laufzeit_jahre' => '2', 'nachwirkung_jahre' => '3', 'vertragsstrafe_hoechstbetrag' => '10.000', 'gerichtsstand' => 'Berlin',
+], 'Katrin Reuter');
+$GLOBALS['dok_uhr'] = zeit(-3, '14:31');
+dok_sperren($pdo, $dok_wartend, 'Katrin Reuter');
+$GLOBALS['dok_uhr'] = zeit(-3, '14:33');
+$dok_unterschrift($dok_wartend, $dok_signer($dok_wartend, 'admin'), 'Katrin Reuter', 0.9, null, $ua_desktop, false);
+$GLOBALS['dok_uhr'] = zeit(-3, '14:35');
+$dok_versand($dok_wartend);
+$GLOBALS['dok_uhr'] = zeit(-2, '19:02');
+$dok_angesehen($dok_wartend, $dok_signer($dok_wartend, 'contact'), 'Sonja Weiß', '203.0.113.77', $ua_mobil);
+
+// 3) Entwurf: Dienstleistungsvertrag fuer Krueger, Platzhalter noch offen.
+$GLOBALS['dok_uhr'] = zeit(-1, '09:15');
+dok_anlegen($pdo, [
+    'title' => 'Rahmenvertrag Wartung & Support', 'kind' => 'contract',
+    'body' => doc_vorlage_optionen_anwenden($dok_vorlagen['service_contract']['text'], []),
+    'contact_ids' => [$k['krueger']], 'created_by' => $u['produktion'], 'actor' => 'Jens Feldmann',
+    'detail' => 'Vorlage: Dienstleistungsvertrag',
+]);
+unset($GLOBALS['dok_uhr']);
+echo "  3 Dokumente zur Unterschrift, 2 eigene Vorlagen\n";
+
 // ── Überwachte Adressen ─────────────────────────────────────────────
 // Im Demo-Modus werden diese Adressen nie abgerufen - der nächtliche
 // Lauf, der sonst misst, ist dort gesperrt. Der Verlauf darunter wird

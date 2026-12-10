@@ -63,6 +63,7 @@ require_once $wurzel . '/includes/html_sanitize.php';
 require_once $wurzel . '/includes/invoice_payments.php';
 require_once $wurzel . '/includes/task_links.php';
 require_once $wurzel . '/includes/portal_notify.php';
+require_once $wurzel . '/includes/documents.php';
 
 // ── Kind oder Eltern? ───────────────────────────────────────────────
 $kind    = ($argv[1] ?? '') === '--rendern';
@@ -90,7 +91,7 @@ function seite_rendern(PDO $pdo, array $get, ?string $sprache = null): void
     $quelle = preg_replace(
         '/^\s*require_once .*(config\.php|auth\.php|session\.php|csrf\.php|logging\.php|mail_log\.php'
         . '|mail_templates\.php|upload_helper\.php|portal_upload\.php|html_sanitize\.php|invoice_payments\.php|task_links\.php'
-        . '|portal_notify\.php|autoload\.php).*$/m',
+        . '|portal_notify\.php|documents\.php|autoload\.php).*$/m',
         '// (im Test ersetzt)',
         $quelle
     );
@@ -255,6 +256,46 @@ enthaelt_nicht($html, 'data-tab="dates"', 'ohne sitzung: keine Termine');
 $html = pruefe($db_pfad, ['logout' => '1'], 'abgemeldet');
 enthaelt($html, 'abgemeldet', 'abgemeldet: Seite steht');
 enthaelt_nicht($html, $TOK, 'abgemeldet: kein Token in der Seite');
+
+// ── Dokument zur Unterschrift ───────────────────────────────────────
+// Ohne Dokument kein Reiter; mit einem gesendeten Dokument der Reiter,
+// und mit ?doc= der Text samt Unterschrifts-Modal. Das Modal muss auf
+// dem Smartphone den ganzen Bildschirm nehmen und das Zeichenfeld darf
+// nicht scrollen (touch-action:none) - sonst zieht der Finger die Seite
+// statt einer Linie.
+$html = pruefe($db_pfad, ['token' => $TOK], 'ohne dokument', $SITZUNG);
+enthaelt_nicht($html, 'data-tab="documents"', 'ohne dokument: kein Reiter');
+
+$pdo->exec("INSERT INTO documents (doc_number, title, kind, source, status, language, content_snapshot, base_path, base_sha256, sent_at)
+            VALUES ('DOK-2026-001', 'Geheimhaltung Relaunch', 'nda', 'editor', 'sent', 'de',
+                    '# Vereinbarung' || char(10) || char(10) || 'Vertraulich <b>bleibt</b> vertraulich.',
+                    'uploads/documents/1_base.pdf', '" . str_repeat('ab', 32) . "', '2026-06-15 10:00:00')");
+$dok = (int) $pdo->lastInsertId();
+$pdo->exec("INSERT INTO document_signers (document_id, party, contact_id, name, email, status)
+            VALUES ($dok, 'contact', $lena, 'Lena Hofmann', 'lena@example.test', 'pending')");
+
+$html = pruefe($db_pfad, ['token' => $TOK], 'dokument liste', $SITZUNG);
+enthaelt($html, 'data-tab="documents"', 'dokument: Reiter erscheint');
+enthaelt($html, 'Geheimhaltung Relaunch', 'dokument: Titel');
+enthaelt($html, 'doc=' . $dok, 'dokument: Lesen-Link');
+enthaelt_nicht($html, 'name="sign_document"', 'dokument: Modal erst nach dem Oeffnen');
+
+$html = pruefe($db_pfad, ['token' => $TOK, 'doc' => (string) $dok], 'dokument offen', $SITZUNG);
+enthaelt($html, '<h2>Vereinbarung</h2>', 'dokument offen: Text gerendert');
+enthaelt($html, '&lt;b&gt;bleibt&lt;/b&gt;', 'dokument offen: HTML im Text maskiert');
+enthaelt($html, 'value="sign_document"', 'dokument offen: Unterschriftsformular');
+enthaelt($html, 'value="decline_document"', 'dokument offen: Ablehnen');
+enthaelt($html, 'modal-fullscreen-sm-down', 'dokument offen: Modal auf dem Smartphone bildschirmfuellend');
+enthaelt($html, 'touch-action:none', 'dokument offen: Zeichenfeld scrollt nicht');
+enthaelt($html, 'class="sig-canvas"', 'dokument offen: Zeichenfeld');
+enthaelt($html, 'name="pin"', 'dokument offen: PIN-Abfrage');
+enthaelt($html, 'file?type=document&amp;id=' . $dok, 'dokument offen: PDF als Link');
+enthaelt_nicht($html, '<iframe', 'dokument offen: kein iframe');
+enthaelt($html, 'signature_pad.js', 'dokument offen: Zeichen-Skript geladen');
+
+$html = pruefe($db_pfad, ['token' => $TOK, 'doc' => (string) $dok], 'dokument englisch', $SITZUNG, 'en');
+enthaelt($html, 'Sign bindingly', 'dokument englisch: Knopf uebersetzt');
+enthaelt($html, 'Tip: rotate your device for more space.', 'dokument englisch: Drehen-Hinweis');
 
 // ── Auf englischer Oberflaeche ──────────────────────────────────────
 $html = pruefe($db_pfad, ['token' => $TOK], 'englisch', $SITZUNG, 'en');

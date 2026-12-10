@@ -9,6 +9,7 @@ require_once 'includes/session.php';
 require_once 'includes/csrf.php';
 require_once 'includes/invoice_payments.php';
 require_once __DIR__ . '/includes/task_links.php';
+require_once __DIR__ . '/includes/documents.php';
 
 // PHPMailer: das Portal meldet dem Absender, wenn ein Angebot
 // angenommen wird oder eine Rueckfrage kommt.
@@ -251,6 +252,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // PIN-Formular haengt.
         $_POST  = ['action' => $_POST['action']];
         $_FILES = [];
+    }
+
+    // ── Dokument unterschreiben ─────────────────────────────────────
+    // Zugehoerigkeit per SQL (dok_signer_fuer_kontakt), dann die PIN ein
+    // zweites Mal - derselbe Fehlversuchszaehler wie bei der Anmeldung.
+    // Die eigentliche Pruefung (Status, Frist, Hash, Bild) macht
+    // dok_unterschreiben().
+    if (isset($_POST['action']) && $_POST['action'] === 'sign_document') {
+        $_ds = dok_signer_fuer_kontakt($pdo, (int)($_POST['signer_id'] ?? 0), (int)$client['id']);
+        if (!$_ds) { header("Location: portal?token=$token#documents"); exit(); }
+        $_ds_ziel = "Location: portal?token=$token&doc=" . (int)$_ds['document_id'];
+        $_pin = dok_pin_bestaetigen($pdo, (int)$client['id'], (string)($_POST['pin'] ?? ''));
+        if (!$_pin['ok']) {
+            if (!empty($_pin['gesperrt'])) {
+                unset($_SESSION[$_sess_key]);
+                log_event($pdo, 'PORTAL_PIN_LOCKED', "Portalzugang von {$client['name']} beim Unterschreiben gesperrt.");
+                header("Location: portal?token=$token"); exit();
+            }
+            $_SESSION['portal_dok_fehler'] = $_pin['fehler'];
+            header($_ds_ziel . '#documents'); exit();
+        }
+        $_dd = dok_laden($pdo, (int)$_ds['document_id']);
+        $_erg = $_dd ? dok_unterschreiben($pdo, (int)$_ds['id'], [
+            'typed_name'    => (string)($_POST['typed_name'] ?? ''),
+            'signatur'      => (string)($_POST['signatur'] ?? ''),
+            'zustimmung'    => !empty($_POST['zustimmung']),
+            'doc_sha256'    => (string)($_POST['doc_sha256'] ?? ''),
+            'consent_text'  => dok_zustimmungstext($_dd),
+            'ip'            => log_client_ip(),
+            'user_agent'    => $_SERVER['HTTP_USER_AGENT'] ?? null,
+            'pin_confirmed' => true,
+            'actor'         => $client['name'],
+        ]) : ['ok' => false, 'fehler' => t('Dokument nicht gefunden.')];
+        if (!$_erg['ok']) {
+            $_SESSION['portal_dok_fehler'] = $_erg['fehler'];
+            header($_ds_ziel . '#documents'); exit();
+        }
+        log_event($pdo, 'DOCUMENT_SIGNED', "{$client['name']} hat Dokument {$_dd['doc_number']} im Portal unterschrieben.");
+        header("Location: portal?token=$token&msg=doc_signed#documents"); exit();
+    }
+
+    // ── Dokument ablehnen ───────────────────────────────────────────
+    // Wie beim Unterschreiben mit PIN-Bestaetigung: die Ablehnung beendet
+    // das Dokument fuer alle Parteien und steht ebenso im Protokoll.
+    if (isset($_POST['action']) && $_POST['action'] === 'decline_document') {
+        $_ds = dok_signer_fuer_kontakt($pdo, (int)($_POST['signer_id'] ?? 0), (int)$client['id']);
+        if ($_ds) {
+            $_pin = dok_pin_bestaetigen($pdo, (int)$client['id'], (string)($_POST['pin'] ?? ''));
+            if (!$_pin['ok']) {
+                if (!empty($_pin['gesperrt'])) {
+                    unset($_SESSION[$_sess_key]);
+                    log_event($pdo, 'PORTAL_PIN_LOCKED', "Portalzugang von {$client['name']} beim Ablehnen gesperrt.");
+                    header("Location: portal?token=$token"); exit();
+                }
+                $_SESSION['portal_dok_fehler'] = $_pin['fehler'];
+                header("Location: portal?token=$token&doc=" . (int)$_ds['document_id'] . '#documents'); exit();
+            }
+            $_erg = dok_ablehnen($pdo, (int)$_ds['id'], (string)($_POST['reason'] ?? ''), $client['name'],
+                                 log_client_ip(), $_SERVER['HTTP_USER_AGENT'] ?? null);
+            if ($_erg['ok']) {
+                log_event($pdo, 'DOCUMENT_DECLINED', "{$client['name']} hat ein Dokument im Portal abgelehnt.");
+                header("Location: portal?token=$token&msg=doc_declined#documents"); exit();
+            }
+            $_SESSION['portal_dok_fehler'] = $_erg['fehler'];
+        }
+        header("Location: portal?token=$token#documents"); exit();
     }
 
     // AJAX: Meilenstein-Kommentar hinzufügen
@@ -839,6 +906,20 @@ $open_inv_count   = count(array_filter($invoices, fn($i) => in_array($i['status'
 $open_ticket_count = count(array_filter($tickets, fn($t) => $t['status'] !== 'Erledigt'));
 $active_proj_count = count(array_filter($projects, fn($p) => $p['status'] !== 'Erledigt'));
 
+// Dokumente zur Unterschrift. Ein geoeffnetes Dokument (?doc=) gilt als
+// angesehen - einmalig, mit Zeit und Adresse im Protokoll; in der Demo
+// schreibt dok_als_angesehen() nichts.
+$dokumente = dok_portal_liste($pdo, (int)$client['id']);
+$dok_offen = count(array_filter($dokumente, fn($d) => $d['status'] === 'sent' && in_array($d['signer_status'], ['pending', 'viewed'], true)));
+$dok_auf   = (int)($_GET['doc'] ?? 0);
+foreach ($dokumente as $_d) {
+    if ((int)$_d['id'] === $dok_auf && $_d['signer_status'] === 'pending') {
+        dok_als_angesehen($pdo, (int)$_d['signer_id'], (string)$client['name']);
+    }
+}
+$dok_fehler = $_SESSION['portal_dok_fehler'] ?? '';
+unset($_SESSION['portal_dok_fehler']);
+
 // Client-Avatar (erste Buchstaben des Namens)
 $name_parts = explode(' ', $client['name']);
 $avatar_letters = strtoupper(substr($name_parts[0], 0, 1) . (isset($name_parts[1]) ? substr($name_parts[1], 0, 1) : ''));
@@ -856,6 +937,7 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
   <link href="<?= asset('assets/vendor/fonts/fonts.css') ?>" rel="stylesheet">
   <link href="<?= asset('assets/vendor/prism/prism-tomorrow.min.css') ?>" rel="stylesheet">
   <link rel="stylesheet" href="<?= asset('assets/css/tokens.css') ?>">
+  <link rel="stylesheet" href="<?= asset('assets/css/signature.css') ?>">
   <?php if (demo_mode()): ?>
   <link rel="stylesheet" href="<?= asset('assets/css/demo.css') ?>">
   <script src="<?= asset('assets/js/demo.js') ?>" defer></script>
@@ -1208,6 +1290,14 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
 
 <!-- TOAST -->
 <div class="toast-container">
+  <?php if ($dok_fehler !== ''): ?>
+  <div class="toast show align-items-center text-bg-danger border-0 shadow-lg" role="alert" aria-atomic="true">
+    <div class="d-flex">
+      <div class="toast-body fw-bold"><i class="bi bi-exclamation-triangle-fill me-2"></i><?= htmlspecialchars($dok_fehler) ?></div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+  <?php endif; ?>
   <?php if(isset($_GET['msg'])): ?>
   <div class="toast show align-items-center text-bg-success border-0 shadow-lg" role="alert" aria-atomic="true">
     <div class="d-flex">
@@ -1227,6 +1317,8 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
             'quote_rejected'  => t('Ihre Absage ist angekommen. Vielen Dank für die Rückmeldung.'),
             'quote_question'  => t('Ihre Rückfrage ist bei uns eingegangen.'),
             'comment'         => t('Ihr Beitrag ist gespeichert.'),
+            'doc_signed'      => t('Vielen Dank! Ihre Unterschrift ist gespeichert.'),
+            'doc_declined'    => t('Ihre Ablehnung ist bei uns angekommen.'),
           ];
           echo '<i class="bi bi-check-circle-fill me-2"></i>' . ($msgs[$_GET['msg']] ?? '');
         ?>
@@ -1294,6 +1386,16 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
           <span class="pill-badge"><?= count($quotes) ?></span>
         <?php endif; ?>
       </button>
+      <?php if (!empty($dokumente)): ?>
+      <button class="portal-pill" data-tab="documents">
+        <i class="bi bi-pen"></i> <?= te('Dokumente') ?>
+        <?php if ($dok_offen > 0): ?>
+          <span class="pill-badge pill-badge-danger"><?= $dok_offen ?></span>
+        <?php else: ?>
+          <span class="pill-badge"><?= count($dokumente) ?></span>
+        <?php endif; ?>
+      </button>
+      <?php endif; ?>
       <button class="portal-pill" data-tab="invoices">
         <i class="bi bi-receipt"></i> <?= $is_partner ? te('Abrechnungen') : te('Rechnungen') ?>
         <?php if($open_inv_count > 0): ?><span class="pill-badge pill-badge-danger"><?= $open_inv_count ?></span><?php endif; ?>
@@ -1827,6 +1929,165 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
         <?php endif; ?>
       </div>
 
+    <!-- ═══════════════════════════════════════ DOKUMENTE ═══ -->
+    <?php if (!empty($dokumente)): ?>
+    <div class="tab-pane" id="tab-documents">
+      <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+          <h4 class="fw-bold mb-1" style="font-family:'Poppins',sans-serif;"><?= te('Dokumente') ?></h4>
+          <p class="text-muted mb-0 small"><?= te('Verträge und Vereinbarungen zum Lesen, Herunterladen und elektronischen Unterschreiben.') ?></p>
+        </div>
+        <?php if ($dok_offen > 0): ?>
+          <span class="badge rounded-pill px-3 py-2" style="background:var(--state-warn-bg);color:var(--state-warn-fg);">
+            <i class="bi bi-pen me-1"></i><?= te('%d wartet auf Ihre Unterschrift', $dok_offen) ?>
+          </span>
+        <?php endif; ?>
+      </div>
+
+      <?php foreach ($dokumente as $d):
+        $_offen_d   = $d['status'] === 'sent' && in_array($d['signer_status'], ['pending', 'viewed'], true);
+        $_frist_um  = !empty($d['expires_at']) && $d['expires_at'] < date('Y-m-d');
+        $_kann      = $_offen_d && !$_frist_um;
+        $_auf       = $dok_auf === (int) $d['id'];
+        $_pdf_url   = 'file?type=document&id=' . (int) $d['id'] . '&token=' . urlencode($token);
+      ?>
+      <div class="project-card" id="doc-<?= (int) $d['id'] ?>">
+        <div class="project-card-header" style="cursor:default;">
+          <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+            <div style="min-width:0;">
+              <h4 class="fw-bold mb-1" style="font-family:'Poppins',sans-serif;font-size:18px;color:var(--text-strong);overflow-wrap:anywhere;">
+                <?= htmlspecialchars($d['title']) ?>
+              </h4>
+              <div class="text-muted small"><?= htmlspecialchars($d['doc_number']) ?>
+                <?php if (!empty($d['sent_at'])): ?> · <?= date('d.m.Y', strtotime($d['sent_at'])) ?><?php endif; ?></div>
+            </div>
+            <?php
+              $_badge = $d['status'] === 'completed' ? ['var(--state-success-bg)', 'var(--state-success-fg)', t('Unterschrieben')]
+                      : ($d['status'] === 'declined' ? ['var(--state-danger-bg)', 'var(--state-danger-fg)', t('Abgelehnt')]
+                      : ($d['signer_status'] === 'signed' ? ['var(--state-success-bg)', 'var(--state-success-fg)', t('Von Ihnen unterschrieben')]
+                      : ['var(--state-warn-bg)', 'var(--state-warn-fg)', t('Bitte unterschreiben')]));
+            ?>
+            <span class="badge rounded-pill px-3 py-1" style="background:<?= $_badge[0] ?>;color:<?= $_badge[1] ?>;"><?= htmlspecialchars($_badge[2]) ?></span>
+          </div>
+        </div>
+        <div style="padding:18px 24px 22px;">
+          <?php if (trim((string) $d['message']) !== ''): ?>
+            <p class="small mb-3" style="white-space:pre-wrap;"><?= htmlspecialchars($d['message']) ?></p>
+          <?php endif; ?>
+          <?php if (!empty($d['expires_at']) && $_offen_d): ?>
+            <div class="section-label mb-2"><i class="bi bi-calendar-event me-1"></i>
+              <?= $_frist_um ? te('Frist abgelaufen am') : te('Bitte unterschreiben bis') ?> <?= date('d.m.Y', strtotime($d['expires_at'])) ?></div>
+          <?php endif; ?>
+
+          <?php if ($_auf && $d['source'] === 'editor' && !empty($d['content_snapshot'])): ?>
+            <div class="doc-scroll mb-3"><div class="doc-content"><?= doc_markup_html((string) $d['content_snapshot']) ?></div></div>
+          <?php elseif ($_auf): ?>
+            <p class="small text-muted mb-2"><?= te('Dieses Dokument liegt als PDF vor. Bitte öffnen und vollständig lesen, bevor Sie unterschreiben.') ?></p>
+          <?php endif; ?>
+
+          <div class="d-flex flex-wrap gap-2">
+            <?php if (!$_auf && $_kann): ?>
+              <a href="portal?token=<?= urlencode($token) ?>&amp;doc=<?= (int) $d['id'] ?>#documents" class="btn-approve text-decoration-none">
+                <i class="bi bi-book me-1"></i><?= te('Lesen & unterschreiben') ?>
+              </a>
+            <?php elseif (!$_auf && $d['source'] === 'editor'): ?>
+              <a href="portal?token=<?= urlencode($token) ?>&amp;doc=<?= (int) $d['id'] ?>#documents" class="btn btn-sm btn-outline-secondary fw-bold">
+                <i class="bi bi-book me-1"></i><?= te('Lesen') ?>
+              </a>
+            <?php endif; ?>
+            <a href="<?= htmlspecialchars($_pdf_url) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary fw-bold">
+              <i class="bi bi-file-earmark-pdf me-1"></i><?= te('PDF öffnen / herunterladen') ?>
+            </a>
+            <?php if ($d['status'] === 'completed'): ?>
+              <a href="file?type=document_final&amp;id=<?= (int) $d['id'] ?>&amp;token=<?= urlencode($token) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-bold">
+                <i class="bi bi-patch-check me-1"></i><?= $d['source'] === 'upload' ? te('Signaturprotokoll') : te('Unterschriebenes PDF') ?>
+              </a>
+            <?php endif; ?>
+            <?php if ($_auf && $_kann): ?>
+              <button type="button" class="btn-approve sig-btn" data-bs-toggle="modal" data-bs-target="#signDoc<?= (int) $d['id'] ?>">
+                <i class="bi bi-pen me-1"></i><?= te('Jetzt unterschreiben') ?>
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary sig-btn"
+                      onclick="document.getElementById('dr_<?= (int) $d['id'] ?>').classList.toggle('d-none')">
+                <i class="bi bi-x-lg me-1"></i><?= te('Ablehnen') ?>
+              </button>
+            <?php endif; ?>
+          </div>
+          <?php if ($_offen_d && $_frist_um): ?>
+            <div class="small text-muted mt-2"><i class="bi bi-info-circle me-1"></i><?= te('Die Frist ist abgelaufen – bitte melden Sie sich bei uns.') ?></div>
+          <?php endif; ?>
+          <?php if ($d['signer_status'] === 'signed' && $d['status'] === 'sent'): ?>
+            <div class="small mt-2" style="color:var(--state-success-fg);"><i class="bi bi-check2-circle me-1"></i><?= te('Danke! Sobald alle Parteien unterschrieben haben, erhalten Sie das fertige Dokument.') ?></div>
+          <?php endif; ?>
+          <?php if ($d['status'] === 'declined' && $d['signer_status'] === 'declined' && trim((string) $d['decline_reason']) !== ''): ?>
+            <div class="small text-muted mt-2"><?= te('Ihr Grund:') ?> <?= htmlspecialchars($d['decline_reason']) ?></div>
+          <?php endif; ?>
+
+          <?php if ($_auf && $_kann): ?>
+          <form method="POST" id="dr_<?= (int) $d['id'] ?>" class="d-none mt-3">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="decline_document">
+            <input type="hidden" name="signer_id" value="<?= (int) $d['signer_id'] ?>">
+            <label class="section-label" for="drg_<?= (int) $d['id'] ?>"><?= te('Grund (optional)') ?></label>
+            <textarea name="reason" id="drg_<?= (int) $d['id'] ?>" class="form-control mb-2" rows="2" style="font-size:16px;"
+                      placeholder="<?= te('Was sollen wir ändern?') ?>"></textarea>
+            <label class="section-label" for="drp_<?= (int) $d['id'] ?>"><?= te('Zur Bestätigung: Ihr Zugangscode') ?></label>
+            <input type="password" class="form-control mb-2" id="drp_<?= (int) $d['id'] ?>" name="pin" autocomplete="current-password" required style="font-size:16px;">
+            <button type="submit" class="btn btn-sm btn-outline-danger fw-bold sig-btn"
+                    onclick="return confirm(<?= htmlspecialchars(tjs('Dokument wirklich ablehnen?'), ENT_QUOTES) ?>)"><?= te('Dokument ablehnen') ?></button>
+          </form>
+
+          <!-- Unterschrift -->
+          <div class="modal fade sig-modal" id="signDoc<?= (int) $d['id'] ?>" tabindex="-1" aria-labelledby="signDocT<?= (int) $d['id'] ?>" aria-hidden="true">
+            <div class="modal-dialog modal-fullscreen-sm-down modal-dialog-scrollable">
+              <form method="POST" class="modal-content" data-sig-form>
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="sign_document">
+                <input type="hidden" name="signer_id" value="<?= (int) $d['signer_id'] ?>">
+                <input type="hidden" name="doc_sha256" value="<?= htmlspecialchars((string) $d['base_sha256']) ?>">
+                <input type="hidden" name="signatur" value="" data-sig-output>
+                <div class="modal-header">
+                  <h5 class="modal-title fw-bold" id="signDocT<?= (int) $d['id'] ?>"><?= te('Dokument unterschreiben') ?></h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?= te('Schließen') ?>"></button>
+                </div>
+                <div class="modal-body">
+                  <p class="mb-1 fw-semibold" style="overflow-wrap:anywhere;"><?= htmlspecialchars($d['title']) ?></p>
+                  <div class="sig-hash mb-3"><?= te('Prüfsumme (SHA-256) des Dokuments:') ?> <?= htmlspecialchars((string) $d['base_sha256']) ?></div>
+
+                  <label class="form-label fw-bold" for="sn_<?= (int) $d['id'] ?>"><?= te('Ihr vollständiger Name') ?></label>
+                  <input type="text" class="form-control mb-3" id="sn_<?= (int) $d['id'] ?>" name="typed_name"
+                         value="<?= htmlspecialchars($client['name']) ?>" autocomplete="name" maxlength="255" data-sig-required data-sig-min="2">
+
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="form-label fw-bold mb-0"><?= te('Unterschrift') ?></span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm sig-btn" data-sig-clear><i class="bi bi-eraser me-1"></i><?= te('Löschen') ?></button>
+                  </div>
+                  <div class="sig-pad"><canvas class="sig-canvas" style="touch-action:none;" aria-label="<?= te('Zeichenfeld für die Unterschrift') ?>"></canvas><div class="sig-baseline"></div></div>
+                  <div class="small text-muted mt-1" data-sig-empty><?= te('Mit Finger, Stift oder Maus im Feld unterschreiben.') ?></div>
+                  <div class="small text-muted sig-rotate-hint"><i class="bi bi-phone-landscape me-1"></i><?= te('Tipp: Für mehr Platz das Gerät drehen.') ?></div>
+
+                  <div class="form-check mt-3">
+                    <input class="form-check-input" type="checkbox" name="zustimmung" value="1" id="sz_<?= (int) $d['id'] ?>" data-sig-required>
+                    <label class="form-check-label" for="sz_<?= (int) $d['id'] ?>"><?= htmlspecialchars(dok_zustimmungstext($d)) ?></label>
+                  </div>
+
+                  <label class="form-label fw-bold mt-3" for="sp_<?= (int) $d['id'] ?>"><?= te('Zur Bestätigung: Ihr Zugangscode') ?></label>
+                  <input type="password" class="form-control" id="sp_<?= (int) $d['id'] ?>" name="pin" autocomplete="current-password" data-sig-required>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-outline-secondary sig-btn" data-bs-dismiss="modal"><?= te('Abbrechen') ?></button>
+                  <button type="submit" class="btn btn-primary sig-btn" data-sig-submit disabled><i class="bi bi-pen me-1"></i><?= te('Verbindlich unterschreiben') ?></button>
+                </div>
+              </form>
+            </div>
+          </div>
+          <?php endif; ?>
+        </div>
+      </div>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+
     <div class="tab-pane" id="tab-invoices">
       <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
@@ -2301,6 +2562,7 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
         integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU"
         crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="<?= asset('assets/js/payment-qr.js') ?>" defer></script>
+<script src="<?= asset('assets/js/signature_pad.js') ?>" defer></script>
 <script src="<?= asset('assets/vendor/prism/prism.min.js') ?>"></script>
 <!-- markup-templating MUSS vor prism-php stehen: die PHP-Definition baut
      darauf auf und wirft sonst "buildPlaceholders of undefined". Die

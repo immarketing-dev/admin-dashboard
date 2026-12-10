@@ -20,7 +20,7 @@
  * Aufruf: php tools/check_soft_delete.php
  */
 
-const WEICHE_TABELLEN = ['contacts', 'tasks', 'finances', 'quotes'];
+const WEICHE_TABELLEN = ['contacts', 'tasks', 'finances', 'quotes', 'documents', 'document_templates'];
 
 /**
  * Geprüfte Ausnahmen: Datei => ['*'] für die ganze Datei, sonst eine Liste
@@ -62,6 +62,13 @@ const AUSNAHMEN = [
     // fiele stillschweigend auf die Voreinstellung zurueck - die
     // Abrechnung alter Zeiten bekaeme einen anderen Preis als
     // vereinbart, ohne dass es jemandem auffiele.
+    // dok_senden() haelt Name und Adresse des Unterzeichners zum
+    // Versandzeitpunkt fest. Der Kontakt wurde vorher beim Hinzufuegen
+    // gegen deleted_at geprueft; die Kopie liest nur seine Stammdaten.
+    'includes/documents.php' => [
+        'UPDATE document_signers SET name = (SELECT c.name FROM contacts c',
+    ],
+
     'includes/time_billing.php' => [
         'SELECT t.hourly_rate AS projekt, c.hourly_rate AS kunde',
     ],
@@ -73,6 +80,10 @@ const AUSNAHMEN = [
         // Kunden-Variante: ein Ausgabenbeleg ist die Rechnung eines
         // Dritten an den Betreiber und geht das Portal nie etwas an.
         'SELECT receipt_path AS pfad FROM finances WHERE id = ?',
+        // Dokumente: der Verwalter sieht auch ein Dokument im Papierkorb
+        // (Wiederherstellen, Nachweis). Der Kunden-Zweig traegt
+        // d.deleted_at IS NULL und steht deshalb nicht hier.
+        'SELECT doc_number AS nummer, source, base_path, final_path, cert_path, status',
     ],
 ];
 

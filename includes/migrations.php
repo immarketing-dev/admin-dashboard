@@ -7,7 +7,7 @@
  * SCHEMA_VERSION erhöhen. Migrationen laufen genau einmal, in Reihenfolge.
  */
 
-const SCHEMA_VERSION = 24;
+const SCHEMA_VERSION = 25;
 
 /**
  * MySQL-Fehlercodes, die "war schon da" bedeuten. Sie sind kein
@@ -830,6 +830,122 @@ function migrations(): array
         // waere die schlechtere Ueberraschung.
         24 => [
             'ALTER TABLE contacts ADD COLUMN portal_notify TINYINT(1) NOT NULL DEFAULT 1',
+        ],
+
+        // Version 25: Dokumente und Vertraege mit Unterschrift im Portal.
+        //
+        // Vier Tabellen: eigene Vorlagen, die Dokumente selbst, je
+        // Unterzeichner eine Zeile und ein Ereignisprotokoll, das nur
+        // waechst. Jede Protokollzeile traegt den Hash ihrer
+        // Vorgaengerin - eine nachtraeglich geaenderte oder geloeschte
+        // Zeile bricht die Kette (siehe includes/documents.php).
+        //
+        // document_events.signer_id bewusst ohne Fremdschluessel: ein
+        // ON DELETE SET NULL wuerde eine gehashte Zeile umschreiben.
+        25 => [
+            'CREATE TABLE IF NOT EXISTS document_templates ('
+            . ' id INT AUTO_INCREMENT PRIMARY KEY,'
+            . ' name VARCHAR(255) NOT NULL,'
+            . " kind VARCHAR(30) NOT NULL DEFAULT 'other',"
+            . ' body MEDIUMTEXT NOT NULL,'
+            . " language VARCHAR(5) NOT NULL DEFAULT 'de',"
+            . ' created_by INT DEFAULT NULL,'
+            . ' created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,'
+            . ' deleted_at DATETIME DEFAULT NULL,'
+            . ' KEY idx_dt_deleted (deleted_at),'
+            . ' CONSTRAINT fk_dt_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+            'CREATE TABLE IF NOT EXISTS documents ('
+            . ' id INT AUTO_INCREMENT PRIMARY KEY,'
+            . ' doc_number VARCHAR(30) NOT NULL,'
+            . ' title VARCHAR(255) NOT NULL,'
+            . " kind VARCHAR(30) NOT NULL DEFAULT 'other',"
+            . " source VARCHAR(10) NOT NULL DEFAULT 'editor',"
+            . ' template_id INT DEFAULT NULL,'
+            . ' parent_id INT DEFAULT NULL,'
+            . ' task_id INT DEFAULT NULL,'
+            . ' body MEDIUMTEXT,'
+            . ' content_snapshot MEDIUMTEXT,'
+            . ' original_name VARCHAR(255) DEFAULT NULL,'
+            . ' base_path VARCHAR(255) DEFAULT NULL,'
+            . ' base_sha256 CHAR(64) DEFAULT NULL,'
+            . ' final_path VARCHAR(255) DEFAULT NULL,'
+            . ' final_sha256 CHAR(64) DEFAULT NULL,'
+            . ' cert_path VARCHAR(255) DEFAULT NULL,'
+            . ' cert_sha256 CHAR(64) DEFAULT NULL,'
+            . " status VARCHAR(20) NOT NULL DEFAULT 'draft',"
+            . ' admin_signature_required TINYINT(1) NOT NULL DEFAULT 0,'
+            . ' sequential TINYINT(1) NOT NULL DEFAULT 0,'
+            . " language VARCHAR(5) NOT NULL DEFAULT 'de',"
+            . ' message TEXT,'
+            . ' expires_at DATE DEFAULT NULL,'
+            . ' locked_at DATETIME DEFAULT NULL,'
+            . ' sent_at DATETIME DEFAULT NULL,'
+            . ' completed_at DATETIME DEFAULT NULL,'
+            . ' revoked_at DATETIME DEFAULT NULL,'
+            . ' revoke_reason TEXT,'
+            . ' created_by INT DEFAULT NULL,'
+            . ' created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,'
+            . ' deleted_at DATETIME DEFAULT NULL,'
+            . ' UNIQUE KEY uq_doc_number (doc_number),'
+            . ' KEY idx_documents_status (status),'
+            . ' KEY idx_documents_deleted (deleted_at),'
+            . ' CONSTRAINT fk_doc_template FOREIGN KEY (template_id) REFERENCES document_templates(id) ON DELETE SET NULL,'
+            . ' CONSTRAINT fk_doc_parent FOREIGN KEY (parent_id) REFERENCES documents(id) ON DELETE SET NULL,'
+            . ' CONSTRAINT fk_doc_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL,'
+            . ' CONSTRAINT fk_doc_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+            'CREATE TABLE IF NOT EXISTS document_signers ('
+            . ' id INT AUTO_INCREMENT PRIMARY KEY,'
+            . ' document_id INT NOT NULL,'
+            . " party VARCHAR(10) NOT NULL DEFAULT 'contact',"
+            . ' user_id INT DEFAULT NULL,'
+            . ' contact_id INT DEFAULT NULL,'
+            . " role VARCHAR(10) NOT NULL DEFAULT 'signer',"
+            . " label VARCHAR(100) NOT NULL DEFAULT '',"
+            . ' sort_order INT NOT NULL DEFAULT 0,'
+            . " name VARCHAR(255) NOT NULL DEFAULT '',"
+            . ' email VARCHAR(255) DEFAULT NULL,'
+            . " status VARCHAR(20) NOT NULL DEFAULT 'pending',"
+            . ' viewed_at DATETIME DEFAULT NULL,'
+            . ' signed_at DATETIME DEFAULT NULL,'
+            . ' typed_name VARCHAR(255) DEFAULT NULL,'
+            . ' signature_path VARCHAR(255) DEFAULT NULL,'
+            . ' signature_sha256 CHAR(64) DEFAULT NULL,'
+            . ' doc_sha256_at_signing CHAR(64) DEFAULT NULL,'
+            . ' consent_text TEXT,'
+            . ' ip VARCHAR(45) DEFAULT NULL,'
+            . ' user_agent VARCHAR(500) DEFAULT NULL,'
+            . ' pin_confirmed TINYINT(1) NOT NULL DEFAULT 0,'
+            . ' decline_reason TEXT,'
+            . ' reminded_at DATETIME DEFAULT NULL,'
+            . ' reminder_count INT NOT NULL DEFAULT 0,'
+            . ' created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,'
+            . ' UNIQUE KEY uq_ds_contact (document_id, contact_id),'
+            . ' KEY idx_ds_contact (contact_id),'
+            . ' CONSTRAINT fk_ds_document FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE,'
+            . ' CONSTRAINT fk_ds_contact FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE SET NULL,'
+            . ' CONSTRAINT fk_ds_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+            'CREATE TABLE IF NOT EXISTS document_events ('
+            . ' id INT AUTO_INCREMENT PRIMARY KEY,'
+            . ' document_id INT NOT NULL,'
+            . ' signer_id INT DEFAULT NULL,'
+            . ' event VARCHAR(30) NOT NULL,'
+            . " actor VARCHAR(255) NOT NULL DEFAULT '',"
+            . ' detail TEXT,'
+            . ' ip VARCHAR(45) DEFAULT NULL,'
+            . ' user_agent VARCHAR(500) DEFAULT NULL,'
+            . ' doc_sha256 CHAR(64) DEFAULT NULL,'
+            . ' created_at DATETIME NOT NULL,'
+            . ' prev_hash CHAR(64) NOT NULL,'
+            . ' event_hash CHAR(64) NOT NULL,'
+            . ' KEY idx_de_document (document_id),'
+            . ' CONSTRAINT fk_de_document FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         ],
     ];
 }

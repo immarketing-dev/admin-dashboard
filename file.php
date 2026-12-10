@@ -65,6 +65,9 @@ if (demo_mode()) {
             'invoice' => 'finances.php',
             'quote'   => 'quotes.php',
             'receipt' => 'finances.php',
+            'document'       => 'documents.php',
+            'document_final' => 'documents.php',
+            'document_sig'   => 'documents.php',
         ][$typ] ?? null;
         $berechtigt = $_fa_seite !== null && seite_erlaubt($_fa_rolle, $_fa_seite);
     }
@@ -95,6 +98,18 @@ $treffer = datei_zugriff($pdo, $typ, $id, $kontakt_id);
 // Rechnungen im laufenden Jahr geschrieben wurden.
 if ($treffer === null) {
     datei_abbruch(404, t('Datei nicht gefunden.'));
+}
+
+// Der Kunde oeffnet das Dokument, das er unterschreiben soll: das
+// zaehlt als "angesehen" (einmalig, im Protokoll mit Zeit und Adresse).
+if ($kontakt_id !== null && $typ === 'document') {
+    require_once __DIR__ . '/includes/documents.php';
+    $_fa_s = $pdo->prepare("SELECT s.id, c.name FROM document_signers s JOIN contacts c ON c.id = s.contact_id
+                             WHERE s.document_id = ? AND s.contact_id = ?");
+    $_fa_s->execute([$id, $kontakt_id]);
+    if ($_fa_z = $_fa_s->fetch(PDO::FETCH_ASSOC)) {
+        dok_als_angesehen($pdo, (int) $_fa_z['id'], (string) $_fa_z['name']);
+    }
 }
 
 $absolut = __DIR__ . '/' . $treffer['pfad'];

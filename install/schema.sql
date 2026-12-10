@@ -673,13 +673,133 @@ CREATE TABLE IF NOT EXISTS monitored_urls (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- -- Documents and signatures (schema version 25) ----------------------
+-- Contracts and NDAs sent to the client portal for a simple electronic
+-- signature. See includes/documents.php for the workflow.
+
+-- Own templates. The built-in ones live in includes/document_templates.php.
+CREATE TABLE IF NOT EXISTS document_templates (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  name       VARCHAR(255) NOT NULL,
+  kind       VARCHAR(30)  NOT NULL DEFAULT 'other',
+  body       MEDIUMTEXT   NOT NULL,
+  language   VARCHAR(5)   NOT NULL DEFAULT 'de',
+  created_by INT DEFAULT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_at DATETIME DEFAULT NULL,
+  KEY idx_dt_deleted (deleted_at),
+  CONSTRAINT fk_dt_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- status: draft -> locked -> sent -> completed | declined.
+-- source 'editor' keeps body (with placeholders) and content_snapshot
+-- (resolved at locking); 'upload' keeps the PDF byte for byte in
+-- base_path. base_sha256 is the hash every signer confirms.
+CREATE TABLE IF NOT EXISTS documents (
+  id                       INT AUTO_INCREMENT PRIMARY KEY,
+  doc_number               VARCHAR(30)  NOT NULL,
+  title                    VARCHAR(255) NOT NULL,
+  kind                     VARCHAR(30)  NOT NULL DEFAULT 'other',
+  source                   VARCHAR(10)  NOT NULL DEFAULT 'editor',
+  template_id              INT DEFAULT NULL,
+  parent_id                INT DEFAULT NULL,
+  task_id                  INT DEFAULT NULL,
+  body                     MEDIUMTEXT,
+  content_snapshot         MEDIUMTEXT,
+  original_name            VARCHAR(255) DEFAULT NULL,
+  base_path                VARCHAR(255) DEFAULT NULL,
+  base_sha256              CHAR(64)     DEFAULT NULL,
+  final_path               VARCHAR(255) DEFAULT NULL,
+  final_sha256             CHAR(64)     DEFAULT NULL,
+  cert_path                VARCHAR(255) DEFAULT NULL,
+  cert_sha256              CHAR(64)     DEFAULT NULL,
+  status                   VARCHAR(20)  NOT NULL DEFAULT 'draft',
+  admin_signature_required TINYINT(1)   NOT NULL DEFAULT 0,
+  sequential               TINYINT(1)   NOT NULL DEFAULT 0,
+  language                 VARCHAR(5)   NOT NULL DEFAULT 'de',
+  message                  TEXT,
+  expires_at               DATE DEFAULT NULL,
+  locked_at                DATETIME DEFAULT NULL,
+  sent_at                  DATETIME DEFAULT NULL,
+  completed_at             DATETIME DEFAULT NULL,
+  revoked_at               DATETIME DEFAULT NULL,
+  revoke_reason            TEXT,
+  created_by               INT DEFAULT NULL,
+  created_at               TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_at               DATETIME DEFAULT NULL,
+  UNIQUE KEY uq_doc_number (doc_number),
+  KEY idx_documents_status (status),
+  KEY idx_documents_deleted (deleted_at),
+  CONSTRAINT fk_doc_template FOREIGN KEY (template_id) REFERENCES document_templates(id) ON DELETE SET NULL,
+  CONSTRAINT fk_doc_parent FOREIGN KEY (parent_id) REFERENCES documents(id) ON DELETE SET NULL,
+  CONSTRAINT fk_doc_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL,
+  CONSTRAINT fk_doc_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- One row per signing party. party 'admin' signs for the company,
+-- party 'contact' in the portal. Name and e-mail are copied at the time
+-- of sending, so the record survives a later change of the contact.
+CREATE TABLE IF NOT EXISTS document_signers (
+  id                    INT AUTO_INCREMENT PRIMARY KEY,
+  document_id           INT NOT NULL,
+  party                 VARCHAR(10)  NOT NULL DEFAULT 'contact',
+  user_id               INT DEFAULT NULL,
+  contact_id            INT DEFAULT NULL,
+  role                  VARCHAR(10)  NOT NULL DEFAULT 'signer',
+  label                 VARCHAR(100) NOT NULL DEFAULT '',
+  sort_order            INT NOT NULL DEFAULT 0,
+  name                  VARCHAR(255) NOT NULL DEFAULT '',
+  email                 VARCHAR(255) DEFAULT NULL,
+  status                VARCHAR(20)  NOT NULL DEFAULT 'pending',
+  viewed_at             DATETIME DEFAULT NULL,
+  signed_at             DATETIME DEFAULT NULL,
+  typed_name            VARCHAR(255) DEFAULT NULL,
+  signature_path        VARCHAR(255) DEFAULT NULL,
+  signature_sha256      CHAR(64)     DEFAULT NULL,
+  doc_sha256_at_signing CHAR(64)     DEFAULT NULL,
+  consent_text          TEXT,
+  ip                    VARCHAR(45)  DEFAULT NULL,
+  user_agent            VARCHAR(500) DEFAULT NULL,
+  pin_confirmed         TINYINT(1)   NOT NULL DEFAULT 0,
+  decline_reason        TEXT,
+  reminded_at           DATETIME DEFAULT NULL,
+  reminder_count        INT NOT NULL DEFAULT 0,
+  created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_ds_contact (document_id, contact_id),
+  KEY idx_ds_contact (contact_id),
+  CONSTRAINT fk_ds_document FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ds_contact FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE SET NULL,
+  CONSTRAINT fk_ds_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Append only. Each row carries the hash of its predecessor, so a row
+-- changed or removed afterwards breaks the chain (dok_kette_pruefen()).
+-- signer_id deliberately has no foreign key: SET NULL would rewrite a
+-- hashed row.
+CREATE TABLE IF NOT EXISTS document_events (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  document_id INT NOT NULL,
+  signer_id   INT DEFAULT NULL,
+  event       VARCHAR(30)  NOT NULL,
+  actor       VARCHAR(255) NOT NULL DEFAULT '',
+  detail      TEXT,
+  ip          VARCHAR(45)  DEFAULT NULL,
+  user_agent  VARCHAR(500) DEFAULT NULL,
+  doc_sha256  CHAR(64)     DEFAULT NULL,
+  created_at  DATETIME     NOT NULL,
+  prev_hash   CHAR(64)     NOT NULL,
+  event_hash  CHAR(64)     NOT NULL,
+  KEY idx_de_document (document_id),
+  CONSTRAINT fk_de_document FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- A fresh installation is by definition already at the current schema
 -- version. Without this row, run_migrations() would try to migrate
 -- from version 0 onward on the very first page load and run ALTER
 -- TABLE statements against columns/indexes that already exist - each
 -- one an error-log line. This value must match SCHEMA_VERSION in
 -- includes/migrations.php.
-INSERT INTO settings (k, v) VALUES ('schema_version', '24')
+INSERT INTO settings (k, v) VALUES ('schema_version', '25')
   ON DUPLICATE KEY UPDATE v = VALUES(v);
 
 SET foreign_key_checks = 1;

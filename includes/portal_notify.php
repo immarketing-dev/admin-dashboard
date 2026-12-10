@@ -58,6 +58,11 @@ function portal_notify_arten(): array
         'milestone'         => ['setting' => 'notify_milestone_email',   'template' => 'milestone'],
         'ticket_reply'      => ['setting' => 'notify_ticket_reply',      'template' => 'ticket_reply'],
         'invoice_created'   => ['setting' => 'notify_invoice_created',   'template' => 'invoice_send'],
+        // Dokumente zur Unterschrift (includes/documents.php). Ein Schalter
+        // fuer beide: wer keine Mail zum neuen Dokument will, will auch
+        // die zum Abschluss nicht ohne Weiteres.
+        'document_send'      => ['setting' => 'notify_document_client',  'template' => 'document_send'],
+        'document_completed' => ['setting' => 'notify_document_client',  'template' => 'document_completed'],
     ];
 }
 
@@ -173,6 +178,11 @@ function portal_senden(PDO $pdo, string $art, array $empfaenger, array $daten): 
             'pdo'      => $pdo,
             'template' => $art,
             'context'  => (string) ($daten['projekt'] ?? $daten['nummer'] ?? ''),
+            // Anhang, etwa das unterschriebene Dokument. Die Schluessel
+            // beginnen mit einem Unterstrich, damit sie nie mit einem
+            // Platzhalter der Vorlage zusammenfallen.
+            'attachment'      => $daten['_anhang'] ?? null,
+            'attachment_name' => (string) ($daten['_anhang_name'] ?? ''),
         ]);
 
         if (!empty($ergebnis['ok'])) {

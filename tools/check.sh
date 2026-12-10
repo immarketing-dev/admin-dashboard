@@ -217,7 +217,7 @@ done
 # prueft, wer fragt. Eine blosse Anwesenheitspruefung wie oben genuegt
 # hier nicht: die alte .htaccess war vorhanden und sperrte trotzdem nur
 # die PHP-Ausfuehrung, waehrend jede Rechnung als PDF offen im Netz lag.
-for dir in client_assets invoices quotes wiki; do
+for dir in client_assets invoices quotes wiki documents; do
   pfad="uploads/$dir/.htaccess"
   if [ ! -f "$pfad" ]; then
     echo "UPLOADS: $pfad fehlt - Kundenunterlagen waeren oeffentlich abrufbar."
@@ -231,7 +231,7 @@ done
 # Ein href="uploads/invoices/…" umgeht file.php und damit die
 # Zugriffspruefung. Nach der Sperre oben laeuft er ohnehin ins Leere - ein
 # toter Link faellt aber erst dem Kunden auf, dieser Scan schon vorher.
-direkt=$(grep -rnE '(href|src)=("|'"'"'|`)?(\.\./)*uploads/(client_assets|invoices|quotes|wiki)' . \
+direkt=$(grep -rnE '(href|src)=("|'"'"'|`)?(\.\./)*uploads/(client_assets|invoices|quotes|wiki|documents)' . \
            --include='*.php' --include='*.js' "${SCAN_EXCLUDES[@]}" 2>/dev/null)
 if [ -n "$direkt" ]; then
   echo "UPLOADS: direkter Link auf ein gesperrtes Verzeichnis (file.php benutzen):"
@@ -440,6 +440,15 @@ if command -v php >/dev/null 2>&1; then
     echo "POSITIONEN: $out"
     fail=1
   fi
+  # Dokumente und Unterschriften: Format, Fachlogik, Bild, PDF, Schema.
+  # Eine Unterschrift, die am falschen Dokument haengt oder doppelt
+  # zaehlt, faellt im Betrieb erst vor Gericht auf.
+  for _t in test_doc_markup test_documents test_signature_image test_document_pdf test_migration_25 test_signature_pad; do
+    if ! out=$(php tools/$_t.php 2>&1); then
+      echo "DOKUMENTE ($_t): $out"
+      fail=1
+    fi
+  done
   if ! out=$(php tools/test_file_access.php 2>&1); then
     echo "DATEIZUGRIFF: $out"
     fail=1

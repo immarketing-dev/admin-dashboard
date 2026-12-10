@@ -88,7 +88,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         // gelesen. Ein Schalter, der nichts tut, ist schlimmer als
         // keiner: er verspricht etwas.
         $keys = ['notify_milestone_email', 'notify_ticket_reply', 'notify_project_reply',
-                 'notify_milestone_comment', 'notify_asset_upload', 'notify_invoice_created'];
+                 'notify_milestone_comment', 'notify_asset_upload', 'notify_invoice_created',
+                 'notify_document_client', 'notify_document_admin'];
         foreach ($keys as $k) {
             $v = isset($_POST[$k]) ? '1' : '0';
             $s = $pdo->prepare("INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=?");
@@ -476,6 +477,8 @@ $s_notify_reply   = setting('notify_project_reply', '1');
 $s_notify_mscom   = setting('notify_milestone_comment', '1');
 $s_notify_asset   = setting('notify_asset_upload', '1');
 $s_notify_inv     = setting('notify_invoice_created', '1');
+$s_notify_doc     = setting('notify_document_client', '1');
+$s_notify_docadm  = setting('notify_document_admin', '1');
 $s_log_limit      = setting('log_limit', '200');
 $s_log_retention  = setting('log_retention_days', '365');
 $s_backup_dir     = setting('backup_dir', '');
@@ -902,6 +905,10 @@ require 'includes/layout_start.php';
                te('Der Kunde bekommt eine E-Mail, wenn Sie eine Anfrage öffentlich beantworten.')],
               ['notify_invoice_created',   'notIn', $s_notify_inv,    te('Neue Rechnung im Portal'),
                te('Der Kunde bekommt eine E-Mail, sobald eine Rechnung für ihn im Portal bereitliegt.')],
+              ['notify_document_client',   'notDc', $s_notify_doc,    te('Dokumente zur Unterschrift'),
+               te('Die Empfänger bekommen eine E-Mail, wenn Sie ein Dokument zur Unterschrift senden, und das unterschriebene PDF, sobald alle unterschrieben haben.')],
+              ['notify_document_admin',    'notDa', $s_notify_docadm, te('Unterschrift oder Ablehnung (an Sie)'),
+               te('Sie bekommen eine E-Mail an Ihre eigene Adresse, wenn ein Kunde ein Dokument unterschreibt oder ablehnt, und das Ergebnis nach dem Abschluss.')],
           ];
           foreach ($_schalter as [$_k, $_id, $_wert, $_titel, $_hinweis]):
 ?>
