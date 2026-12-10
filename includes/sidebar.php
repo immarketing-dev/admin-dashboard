@@ -52,6 +52,18 @@ $_sb_open_inv = (int)$pdo->query("SELECT COUNT(*) FROM finances WHERE deleted_at
     <li class="nav-group"><?= te('Geschäft') ?></li>
     <li class="nav-item"><a class="nav-link <?= ($current_page == 'contacts.php') ? 'active' : '' ?>" href="contacts"><i class="bi bi-people-fill"></i> <span class="nav-text"><?= te('Kontakte') ?></span></a></li>
     <?php if($darf('quotes.php')): ?><li class="nav-item"><a class="nav-link <?= ($current_page == 'quotes.php') ? 'active' : '' ?>" href="quotes"><i class="bi bi-file-earmark-text"></i> <span class="nav-text"><?= te('Angebote') ?></span></a></li><?php endif; ?>
+    <?php if($darf('documents.php')): ?><li class="nav-item">
+      <a class="nav-link <?= ($current_page == 'documents.php') ? 'active' : '' ?>" href="documents">
+        <i class="bi bi-pen"></i> <span class="nav-text"><?= te('Dokumente') ?></span>
+        <?php
+          // Wartende Unterschriften. In try/catch, damit eine noch nicht
+          // migrierte Datenbank die Seitenleiste nicht kippt.
+          $_sb_docs = 0;
+          try { $_sb_docs = (int)$pdo->query("SELECT COUNT(*) FROM documents WHERE deleted_at IS NULL AND status = 'sent'")->fetchColumn(); } catch (PDOException $e) {}
+        ?>
+        <?php if($_sb_docs > 0): ?><span class="sidebar-badge sidebar-badge-warning" title="<?= te('%d Dokument(e) warten auf Unterschrift', $_sb_docs) ?>"><?= $_sb_docs ?></span><?php endif; ?>
+      </a>
+    </li><?php endif; ?>
     <li class="nav-item">
       <a class="nav-link <?= ($current_page == 'finances.php') ? 'active' : '' ?>" href="finances">
         <i class="bi bi-currency-euro"></i> <span class="nav-text"><?= te('Finanzen') ?></span>

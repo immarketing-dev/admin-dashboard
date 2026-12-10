@@ -55,7 +55,7 @@ foreach (nach_sqlite(file_get_contents($wurzel . '/install/schema.sql')) as $anw
                   . "\n    " . substr(preg_replace('/\s+/', ' ', $anweisung), 0, 160);
     }
 }
-pruefe('Alle 30 Tabellen angelegt', $angelegt === 30, "es wurden $angelegt angelegt");
+pruefe('Alle 34 Tabellen angelegt', $angelegt === 34, "es wurden $angelegt angelegt");
 
 if ($fehler !== []) {
     echo "FEHLGESCHLAGEN beim Aufbau des Schemas:\n";
@@ -87,6 +87,8 @@ $upload_verzeichnisse = [
     // hierhin. Fehlte das Verzeichnis in dieser Liste, bliebe nach jedem
     // Testlauf ein Stapel PDFs liegen.
     $wurzel . '/uploads/receipts',
+    // Dokumente zur Unterschrift: PDFs, Unterschriftsbilder, finales PDF.
+    $wurzel . '/uploads/documents',
 ];
 $vorher = [];
 foreach ($upload_verzeichnisse as $dir) {
@@ -120,6 +122,7 @@ $erwartet_gefuellt = [
     'wiki_attachments', 'wiki_client_shares', 'calendar_events', 'event_contacts',
     'monitored_urls', 'url_checks', 'logs', 'users', 'mail_log',
     'totp_backup_codes',
+    'document_templates', 'documents', 'document_signers', 'document_events',
 ];
 $leer = [];
 foreach ($erwartet_gefuellt as $t) {
@@ -170,6 +173,11 @@ $verweise = [
     ['wiki_client_shares', 'contact_id', 'contacts'],
     ['event_contacts', 'event_id', 'calendar_events'],
     ['event_contacts', 'contact_id', 'contacts'],
+    ['documents', 'task_id', 'tasks'],
+    ['documents', 'template_id', 'document_templates'],
+    ['document_signers', 'document_id', 'documents'],
+    ['document_signers', 'contact_id', 'contacts'],
+    ['document_events', 'document_id', 'documents'],
 ];
 $kaputt = [];
 foreach ($verweise as [$t, $spalte, $ziel]) {
@@ -291,6 +299,13 @@ foreach ($pdo->query('SELECT file_name, file_path FROM wiki_attachments') as $a)
 }
 foreach ($pdo->query("SELECT receipt_path FROM finances WHERE receipt_path IS NOT NULL") as $a) {
     if (!is_file($wurzel . '/' . $a['receipt_path'])) $fehlende[] = $a['receipt_path'];
+}
+// Dokumente: Grundlage, finales PDF und Unterschriftsbilder - und die
+// Datei muss die sein, deren Hash in der Datenbank steht.
+foreach ($pdo->query("SELECT base_path AS p, base_sha256 AS h FROM documents WHERE base_path IS NOT NULL
+                      UNION ALL SELECT final_path, final_sha256 FROM documents WHERE final_path IS NOT NULL
+                      UNION ALL SELECT signature_path, signature_sha256 FROM document_signers WHERE signature_path IS NOT NULL") as $a) {
+    if (!is_file($wurzel . '/' . $a['p']) || hash_file('sha256', $wurzel . '/' . $a['p']) !== $a['h']) $fehlende[] = $a['p'];
 }
 pruefe('Jeder Dateiverweis zeigt auf eine vorhandene Datei', $fehlende === [],
        implode(', ', $fehlende));

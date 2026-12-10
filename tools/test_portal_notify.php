@@ -92,12 +92,13 @@ $checks = [];
 
 // --- Die Arten ---------------------------------------------------------
 $arten = portal_notify_arten();
-$checks['sechs Arten bekannt'] = count($arten) === 6;
+$checks['acht Arten bekannt'] = count($arten) === 8;
 $checks['jede Art nennt Schalter und Vorlage']
     = count(array_filter($arten, fn($a) => isset($a['setting'], $a['template']))) === count($arten);
 $checks['Arten decken die Ereignisse ab']
     = array_keys($arten) === ['project_reply', 'milestone_comment', 'asset_upload',
-                              'milestone', 'ticket_reply', 'invoice_created'];
+                              'milestone', 'ticket_reply', 'invoice_created',
+                              'document_send', 'document_completed'];
 
 // --- Globaler Schalter aus --------------------------------------------
 $EINSTELLUNGEN['notify_project_reply'] = '0';

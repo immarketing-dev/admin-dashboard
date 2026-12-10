@@ -204,6 +204,49 @@ $checks['Download laesst sich erzwingen']
 $checks['erzwungener Download behaelt den Typ']
     = datei_auslieferung('Rechnung.pdf', true)['typ'] === 'application/pdf';
 
+// --- Dokumente zur Unterschrift -------------------------------------
+// Anna unterschreibt zwei Dokumente: eines wartet, eines ist fertig.
+// Ein drittes ist noch Entwurf. Carla steht auf keinem.
+$dok = $pdo->prepare("INSERT INTO documents (doc_number, title, kind, source, status, base_path, final_path, cert_path)
+                      VALUES (?, ?, 'nda', ?, ?, ?, ?, ?)");
+$dok->execute(['DOK-2026-001', 'NDA wartend', 'editor', 'sent', 'uploads/documents/1_base.pdf', null, null]);
+$dok_wartend = (int) $pdo->lastInsertId();
+$dok->execute(['DOK-2026-002', 'NDA fertig', 'upload', 'completed', 'uploads/documents/2_base.pdf', null, 'uploads/documents/2_certificate.pdf']);
+$dok_fertig = (int) $pdo->lastInsertId();
+$dok->execute(['DOK-2026-003', 'NDA Entwurf', 'editor', 'draft', 'uploads/documents/3_base.pdf', null, null]);
+$dok_entwurf = (int) $pdo->lastInsertId();
+$sig = $pdo->prepare("INSERT INTO document_signers (document_id, party, contact_id, name, status, signature_path)
+                      VALUES (?, ?, ?, 'Anna', ?, ?)");
+foreach ([$dok_wartend, $dok_fertig, $dok_entwurf] as $d) {
+    $sig->execute([$d, 'contact', $kontakt['Anna'], $d === $dok_fertig ? 'signed' : 'pending',
+                   $d === $dok_fertig ? 'uploads/documents/2_sig_2.png' : null]);
+}
+$sig_fertig = (int) $pdo->query("SELECT id FROM document_signers WHERE document_id = $dok_fertig")->fetchColumn();
+
+$checks['Verwalter bekommt den Entwurf eines Dokuments']
+    = (datei_zugriff($pdo, 'document', $dok_entwurf, null)['name'] ?? '') === 'DOK-2026-003.pdf';
+$checks['Unterzeichner bekommt das wartende Dokument']
+    = datei_zugriff($pdo, 'document', $dok_wartend, $kontakt['Anna']) !== null;
+$checks['Unterzeichner bekommt den Entwurf nicht']
+    = datei_zugriff($pdo, 'document', $dok_entwurf, $kontakt['Anna']) === null;
+$checks['Fremder bekommt das Dokument nicht']
+    = datei_zugriff($pdo, 'document', $dok_wartend, $kontakt['Carla']) === null;
+$checks['Beteiligter am Projekt ohne Unterschrift bekommt es nicht']
+    = datei_zugriff($pdo, 'document', $dok_wartend, $kontakt['Bruno']) === null;
+$checks['finales Dokument erst nach Abschluss']
+    = datei_zugriff($pdo, 'document_final', $dok_wartend, $kontakt['Anna']) === null;
+$f = datei_zugriff($pdo, 'document_final', $dok_fertig, $kontakt['Anna']);
+$checks['Upload-Dokument: final ist das Signaturprotokoll']
+    = $f !== null && $f['pfad'] === 'uploads/documents/2_certificate.pdf' && $f['name'] === 'DOK-2026-002_Signaturprotokoll.pdf';
+$checks['Unterschriftsbild nur fuer den Verwalter']
+    = datei_zugriff($pdo, 'document_sig', $sig_fertig, null) !== null
+      && datei_zugriff($pdo, 'document_sig', $sig_fertig, $kontakt['Anna']) === null;
+$pdo->prepare('UPDATE documents SET deleted_at = ? WHERE id = ?')->execute(['2026-01-01 00:00:00', $dok_wartend]);
+$checks['geloeschtes Dokument nicht mehr fuer den Kunden']
+    = datei_zugriff($pdo, 'document', $dok_wartend, $kontakt['Anna']) === null;
+$checks['unbekannte Dokumentart wird abgewiesen']
+    = datei_zugriff($pdo, 'document_xyz', $dok_fertig, null) === null;
+
 // ----------------------------------------------------------------------
 $fail = 0;
 foreach ($checks as $name => $ok) {

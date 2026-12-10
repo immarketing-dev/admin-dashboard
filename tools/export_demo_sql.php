@@ -80,6 +80,9 @@ $upload_verzeichnisse = [
     // Platzhalter. Fehlten sie im Ziel, liefe in der Demo jeder Klick
     // auf einen Beleg ins Leere.
     $wurzel . '/uploads/receipts',
+    // Dokumente zur Unterschrift: die Demo zeigt ein fertig
+    // unterschriebenes Dokument, und dessen PDFs muessen mit.
+    $wurzel . '/uploads/documents',
 ];
 $vorher = [];
 foreach ($upload_verzeichnisse as $dir) {

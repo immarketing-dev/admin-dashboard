@@ -90,6 +90,40 @@ function mail_templates(): array
             'button'  => t('Dateien im Portal ansehen'),
         ],
 
+        // ── Dokumente zur Unterschrift ──────────────────────────────
+        'document_send' => [
+            'label'   => 'Neues Dokument zur Unterschrift',
+            'hint'    => 'Geht an jeden Empfänger, sobald Sie ein Dokument zur Unterschrift senden.',
+            'vars'    => ['kunde', 'titel', 'nummer', 'nachricht', 'frist', 'firma'],
+            'subject' => t('{{firma}}: Bitte unterschreiben – {{titel}}'),
+            'body'    => t("Hallo {{kunde}},\n\nin Ihrem Portal liegt ein Dokument zur Unterschrift bereit:\n{{titel}} ({{nummer}})\n\n{{nachricht}}\n\nBitte unterschreiben bis: {{frist}}\n\nSie können das Dokument im Portal lesen, herunterladen und direkt elektronisch unterschreiben."),
+            'button'  => t('Dokument im Portal ansehen'),
+        ],
+        'document_completed' => [
+            'label'   => 'Dokument vollständig unterschrieben',
+            'hint'    => 'Geht an alle Parteien, sobald alle unterschrieben haben – mit dem unterschriebenen PDF im Anhang.',
+            'vars'    => ['kunde', 'titel', 'nummer', 'firma'],
+            'subject' => t('{{firma}}: Unterschrieben – {{titel}}'),
+            'body'    => t("Hallo {{kunde}},\n\ndas Dokument „{{titel}}“ ({{nummer}}) wurde von allen Parteien unterschrieben. Das unterschriebene PDF mit Signatur- und Prüfprotokoll finden Sie im Anhang und jederzeit im Portal."),
+            'button'  => t('Im Portal ansehen'),
+        ],
+        'document_signed_admin' => [
+            'label'   => 'Dokument unterschrieben (an Sie)',
+            'hint'    => 'Geht an Ihre eigene Adresse, wenn ein Kunde im Portal unterschreibt.',
+            'vars'    => ['kunde', 'titel', 'nummer', 'firma'],
+            'subject' => t('Unterschrieben: {{titel}} ({{nummer}})'),
+            'body'    => t("{{kunde}} hat das Dokument „{{titel}}“ ({{nummer}}) im Portal unterschrieben."),
+            'button'  => t('Im Panel öffnen'),
+        ],
+        'document_declined_admin' => [
+            'label'   => 'Dokument abgelehnt (an Sie)',
+            'hint'    => 'Geht an Ihre eigene Adresse, wenn ein Kunde ein Dokument im Portal ablehnt.',
+            'vars'    => ['kunde', 'titel', 'nummer', 'grund', 'firma'],
+            'subject' => t('Abgelehnt: {{titel}} ({{nummer}})'),
+            'body'    => t("{{kunde}} hat das Dokument „{{titel}}“ ({{nummer}}) im Portal abgelehnt.\n\nGrund: {{grund}}"),
+            'button'  => t('Im Panel öffnen'),
+        ],
+
         'event_invite' => [
             'label'   => 'Termineinladung',
             'hint'    => 'Die Einladung aus dem Kalender, mit Kalenderdatei im Anhang.',
@@ -384,6 +418,9 @@ function mail_preview_vars(): array
         'link'         => 'https://admin.example.com/login?reset=…',
         'minuten'      => '60',
         'nummer'       => 'RE-2026-014',
+        // Fuer die Dokumentvorlagen.
+        'frist'        => '30.09.2026',
+        'grund'        => datenwert('Die Laufzeit passt so nicht, bitte zwei statt fünf Jahre.'),
         'betrag'       => '1.240,00',
         'faellig'      => '20.09.2026',
         'anmerkungen'  => datenwert('Die Positionen sind wie besprochen aufgeteilt.'),

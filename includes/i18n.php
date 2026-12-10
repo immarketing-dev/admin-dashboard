@@ -305,6 +305,24 @@ function datenwert(string $wert): string
                 => t('Zahlungserinnerung (Vorbelegung)'),
             'Füllt Betreff und Text im Versandfenster vor. Reiner Text, kein Rahmen.'
                 => t('Füllt Betreff und Text im Versandfenster vor. Reiner Text, kein Rahmen.'),
+            'Neues Dokument zur Unterschrift'
+                => t('Neues Dokument zur Unterschrift'),
+            'Geht an jeden Empfänger, sobald Sie ein Dokument zur Unterschrift senden.'
+                => t('Geht an jeden Empfänger, sobald Sie ein Dokument zur Unterschrift senden.'),
+            'Dokument vollständig unterschrieben'
+                => t('Dokument vollständig unterschrieben'),
+            'Geht an alle Parteien, sobald alle unterschrieben haben – mit dem unterschriebenen PDF im Anhang.'
+                => t('Geht an alle Parteien, sobald alle unterschrieben haben – mit dem unterschriebenen PDF im Anhang.'),
+            'Dokument unterschrieben (an Sie)'
+                => t('Dokument unterschrieben (an Sie)'),
+            'Geht an Ihre eigene Adresse, wenn ein Kunde im Portal unterschreibt.'
+                => t('Geht an Ihre eigene Adresse, wenn ein Kunde im Portal unterschreibt.'),
+            'Dokument abgelehnt (an Sie)'
+                => t('Dokument abgelehnt (an Sie)'),
+            'Geht an Ihre eigene Adresse, wenn ein Kunde ein Dokument im Portal ablehnt.'
+                => t('Geht an Ihre eigene Adresse, wenn ein Kunde ein Dokument im Portal ablehnt.'),
+            // Seitenueberschrift von documents.php.
+            'Dokumente & Verträge' => t('Dokumente & Verträge'),
             // Abschnitte der Auswertung (reports.php). Sie stehen im
             // Hinweis, wenn einer davon nicht geladen werden konnte.
             'Offene Posten nach Alter'        => t('Offene Posten nach Alter'),

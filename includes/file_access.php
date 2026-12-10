@@ -26,7 +26,8 @@
  * entscheidet file.php und beantwortet es mit 404. So bleibt diese
  * Funktion ohne Dateisystem pruefbar.
  *
- * @param string   $typ        'asset', 'wiki', 'invoice' oder 'quote'
+ * @param string   $typ        'asset', 'wiki', 'invoice', 'quote', 'receipt' oder
+ *                             'document', 'document_final', 'document_sig'
  * @param int      $id         Kennung in der jeweiligen Tabelle
  * @param int|null $kontakt_id null = angemeldeter Verwalter (sieht alles),
  *                             sonst der Kontakt, dem das Portal gehoert
@@ -39,6 +40,11 @@ function datei_zugriff(PDO $pdo, string $typ, int $id, ?int $kontakt_id): ?array
     }
 
     $ist_verwalter = ($kontakt_id === null);
+
+    // Dokumente zur Unterschrift haben drei eigene Arten.
+    if (strpos($typ, 'document') === 0) {
+        return datei_zugriff_dokument($pdo, $typ, $id, $kontakt_id);
+    }
 
     switch ($typ) {
         case 'asset':
@@ -140,6 +146,70 @@ function datei_zugriff(PDO $pdo, string $typ, int $id, ?int $kontakt_id): ?array
         // schon der richtige Name zum Herunterladen.
         'name' => ($zeile['name'] ?? '') !== '' ? (string) $zeile['name'] : basename($pfad),
     ];
+}
+
+/**
+ * Dateien eines Dokuments zur Unterschrift (includes/documents.php).
+ *
+ *   document        das PDF, das unterschrieben wird (Original bzw. die
+ *                   beim Sperren erzeugte Fassung). Kunde: nur als
+ *                   Unterzeichner und erst ab dem Versand.
+ *   document_final  das finale PDF bzw. das Signaturprotokoll. Kunde: nur
+ *                   als Unterzeichner und erst nach dem Abschluss.
+ *   document_sig    ein einzelnes Unterschriftsbild (id = Unterzeichner).
+ *                   Nur fuer den Verwalter - im Portal hat es nichts zu
+ *                   suchen, es steht ja im finalen PDF.
+ */
+function datei_zugriff_dokument(PDO $pdo, string $typ, int $id, ?int $kontakt_id): ?array
+{
+    $ist_verwalter = ($kontakt_id === null);
+
+    if ($typ === 'document_sig') {
+        if (!$ist_verwalter) {
+            return null;
+        }
+        $st = $pdo->prepare('SELECT s.signature_path AS pfad, d.doc_number AS nummer, s.id AS sid
+                               FROM document_signers s JOIN documents d ON d.id = s.document_id
+                              WHERE s.id = ?');
+        $st->execute([$id]);
+        $z = $st->fetch(PDO::FETCH_ASSOC);
+        $name = $z ? $z['nummer'] . '_Unterschrift_' . $z['sid'] . '.png' : '';
+    } elseif ($typ === 'document' || $typ === 'document_final') {
+        $final = $typ === 'document_final';
+        if ($ist_verwalter) {
+            $st = $pdo->prepare('SELECT doc_number AS nummer, source, base_path, final_path, cert_path, status
+                                   FROM documents WHERE id = ?');
+            $st->execute([$id]);
+        } else {
+            // Dieselbe Regel wie dok_portal_liste(): Unterzeichner, nicht
+            // geloescht, nicht mehr im Entwurf.
+            $st = $pdo->prepare("SELECT d.doc_number AS nummer, d.source, d.base_path, d.final_path, d.cert_path, d.status
+                                   FROM documents d
+                                   JOIN document_signers s ON s.document_id = d.id
+                                  WHERE d.id = ? AND s.contact_id = ? AND s.party = 'contact'
+                                    AND d.deleted_at IS NULL AND d.status IN ('sent', 'completed', 'declined')");
+            $st->execute([$id, $kontakt_id]);
+        }
+        $z = $st->fetch(PDO::FETCH_ASSOC);
+        if ($z && $final) {
+            if ($z['status'] !== 'completed') {
+                return null;
+            }
+            $upload = $z['source'] === 'upload';
+            $z['pfad'] = $upload ? $z['cert_path'] : $z['final_path'];
+            $name = $z['nummer'] . ($upload ? '_Signaturprotokoll.pdf' : '_signiert.pdf');
+        } elseif ($z) {
+            $z['pfad'] = $z['base_path'];
+            $name = $z['nummer'] . '.pdf';
+        }
+    } else {
+        return null;
+    }
+
+    if (empty($z) || !datei_pfad_erlaubt((string) ($z['pfad'] ?? ''))) {
+        return null;
+    }
+    return ['pfad' => str_replace('\\', '/', (string) $z['pfad']), 'name' => (string) $name];
 }
 
 /**

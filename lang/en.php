@@ -2345,4 +2345,492 @@ return [
         => "Files are sent in chunks of %s MB each, so the server's PHP settings (upload_max_filesize, post_max_size) do not limit the file size.",
     "Freier Speicher auf dem Server: %s GB."
         => "Free space on the server: %s GB.",
+    "PDF-Upload"
+        => "PDF upload",
+    "Vorlage: %s"
+        => "Template: %s",
+    "Bitte einen Titel angeben."
+        => "Please enter a title.",
+    "Dokument angelegt."
+        => "Document created.",
+    "Vorlage gelöscht."
+        => "Template deleted.",
+    "Dokument nicht gefunden."
+        => "Document not found.",
+    "Gespeichert."
+        => "Saved.",
+    "%d Platzhalter eingesetzt."
+        => "%d placeholder(s) filled in.",
+    "Empfänger hinzugefügt."
+        => "Recipient added.",
+    "Empfänger konnte nicht hinzugefügt werden."
+        => "The recipient could not be added.",
+    "Empfänger entfernt."
+        => "Recipient removed.",
+    "Bitte eine PDF-Datei auswählen."
+        => "Please choose a PDF file.",
+    "PDF gespeichert."
+        => "PDF saved.",
+    "Dokument gesperrt. Der Inhalt ist jetzt unveränderlich."
+        => "Document locked. Its content can no longer be changed.",
+    "Dokument wieder als Entwurf geöffnet."
+        => "Document reopened as a draft.",
+    "Entsperren ist nicht mehr möglich."
+        => "Unlocking is no longer possible.",
+    "Für die Firma unterschreiben darf nur die Verwaltung."
+        => "Only administrators may sign on behalf of the company.",
+    "Unterschrift gespeichert."
+        => "Signature saved.",
+    "Zur Unterschrift freigegeben. %d E-Mail(s) verschickt."
+        => "Released for signature. %d email(s) sent.",
+    "Ohne E-Mail (abbestellt, keine Adresse oder Versand aus): %s – bitte den Portallink selbst schicken."
+        => "No email (unsubscribed, no address or sending turned off): %s – please send the portal link yourself.",
+    "Neue Version als Entwurf angelegt."
+        => "New version created as a draft.",
+    "Keine neue Version möglich."
+        => "A new version is not possible.",
+    "Dokument gelöscht."
+        => "Document deleted.",
+    "Dieses Dokument lässt sich nicht löschen."
+        => "This document cannot be deleted.",
+    "Nur Editor-Dokumente lassen sich als Vorlage speichern."
+        => "Only editor documents can be saved as a template.",
+    "Als Vorlage gespeichert."
+        => "Saved as a template.",
+    "Dokumente & Verträge"
+        => "Documents & contracts",
+    "Neues Dokument"
+        => "New document",
+    "Noch keine Dokumente vorhanden."
+        => "No documents yet.",
+    "Legen Sie eine NDA, einen Vertrag oder eine AVV an und lassen Sie sie im Kundenportal unterschreiben."
+        => "Create an NDA, a contract or a DPA and have it signed in the client portal.",
+    "Nr."
+        => "No.",
+    "Status"
+        => "Status",
+    "Unterschriften"
+        => "Signatures",
+    "Angelegt"
+        => "Created",
+    "Eigene Vorlagen"
+        => "Own templates",
+    "Vorlage löschen?"
+        => "Delete template?",
+    "Alle Dokumente"
+        => "All documents",
+    "Vorgängerversion"
+        => "Previous version",
+    "SHA-256 des Dokuments"
+        => "SHA-256 of the document",
+    "PDF"
+        => "PDF",
+    "Signaturprotokoll"
+        => "Signature record",
+    "Unterschriebenes PDF"
+        => "Signed PDF",
+    "PDF erzeugen, SHA-256 berechnen und den Inhalt einfrieren"
+        => "Generate the PDF, compute the SHA-256 and freeze the content",
+    "Prüfen & sperren"
+        => "Check & lock",
+    "Für die Firma unterschreiben"
+        => "Sign for the company",
+    "Jetzt an alle Empfänger zur Unterschrift senden?"
+        => "Send to all recipients for signature now?",
+    "Zur Unterschrift senden"
+        => "Send for signature",
+    "Entsperren"
+        => "Unlock",
+    "Eine Kopie als neuen Entwurf anlegen?"
+        => "Create a copy as a new draft?",
+    "Neue Version"
+        => "New version",
+    "Dokument löschen?"
+        => "Delete document?",
+    "Sie haben angegeben, vor dem Versand selbst zu unterschreiben. Erst danach lässt sich das Dokument senden."
+        => "You chose to sign before sending. The document can only be sent after that.",
+    "Vor dem Versand muss die Verwaltung für die Firma unterschreiben."
+        => "An administrator has to sign for the company before sending.",
+    "Nachricht an die Empfänger:"
+        => "Message to the recipients:",
+    "Unterschreiben bis"
+        => "Sign by",
+    "Sprache von Signatur- und Prüfseite"
+        => "Language of the signature and audit pages",
+    "Projekt (optional)"
+        => "Project (optional)",
+    "Nachricht an die Empfänger (optional)"
+        => "Message to the recipients (optional)",
+    "Wir unterschreiben vor dem Versand für die Firma"
+        => "We sign for the company before sending",
+    "Text"
+        => "Text",
+    "Formatierung"
+        => "Formatting",
+    "Überschrift"
+        => "Heading",
+    "Fett"
+        => "Bold",
+    "Kursiv"
+        => "Italic",
+    "Aufzählung"
+        => "Bulleted list",
+    "Nummerierte Liste"
+        => "Numbered list",
+    "Seitenumbruch"
+        => "Page break",
+    "Platzhalter einfügen"
+        => "Insert placeholder",
+    "Platzhalter einfügen …"
+        => "Insert placeholder …",
+    "Format: # Überschrift, **fett**, *kursiv*, „- “ für Aufzählungen, „1. “ für Nummerierungen, --- für einen Seitenumbruch. {{kunde}}, {{firma}}, {{datum}} usw. werden beim Sperren automatisch gefüllt, alle übrigen Platzhalter fragen wir ab."
+        => "Format: # heading, **bold**, *italic*, “- ” for bullets, “1. ” for numbered lists, --- for a page break. {{kunde}}, {{firma}}, {{datum}} etc. are filled in automatically when locking; we ask for all other placeholders.",
+    "Speichern & Vorschau"
+        => "Save & preview",
+    "PDF-Datei"
+        => "PDF file",
+    "Das PDF bleibt unverändert. Nach dem Abschluss entsteht ein separates Signaturprotokoll, das über den SHA-256-Hashwert fest mit dieser Datei verbunden ist."
+        => "The PDF stays unchanged. Once completed, a separate signature record is created that is bound to this file by its SHA-256 hash.",
+    "Ersetzen"
+        => "Replace",
+    "Hochladen"
+        => "Upload",
+    "Vorschau"
+        => "Preview",
+    "Inhalt (gesperrt)"
+        => "Content (locked)",
+    "Hochgeladenes PDF"
+        => "Uploaded PDF",
+    "Protokoll"
+        => "Log",
+    "Protokoll intakt"
+        => "Log intact",
+    "Protokoll beschädigt ab Eintrag #%d"
+        => "Log damaged from entry #%d",
+    "Platzhalter ausfüllen"
+        => "Fill in placeholders",
+    "Erst wenn alle Platzhalter gefüllt sind, lässt sich das Dokument sperren."
+        => "The document can only be locked once all placeholders are filled in.",
+    "Einsetzen"
+        => "Insert",
+    "Unterzeichner"
+        => "Signers",
+    "Noch keine Empfänger."
+        => "No recipients yet.",
+    "Für die eigene Firma"
+        => "For our own company",
+    "Kein Portalzugang – bitte unter Kontakte einrichten."
+        => "No portal access – please set it up under Contacts.",
+    "Angesehen:"
+        => "Viewed:",
+    "Unterschrieben:"
+        => "Signed:",
+    "Grund:"
+        => "Reason:",
+    "Unterschrift"
+        => "Signature",
+    "Empfänger hinzufügen"
+        => "Add recipient",
+    "Kontakt wählen …"
+        => "Choose a contact …",
+    "Mehrere Empfänger unterschreiben in beliebiger Reihenfolge."
+        => "Several recipients sign in any order.",
+    "Als eigene Vorlage speichern"
+        => "Save as own template",
+    "Einfache elektronische Signatur (eIDAS Art. 3 Nr. 10). Ausreichend für formfreie Verträge, NDAs und die AVV (Textform). Nicht ausreichend, wo das Gesetz die Schriftform verlangt – etwa für Befristungen im Arbeitsvertrag, Kündigungen von Arbeitsverhältnissen oder Bürgschaften von Nichtkaufleuten."
+        => "Simple electronic signature (eIDAS Art. 3 No. 10). Sufficient for contracts without a form requirement, NDAs and the DPA (text form). Not sufficient where the law requires written form – for example fixed terms in employment contracts, terminations of employment or guarantees given by non-merchants.",
+    "Ihr vollständiger Name"
+        => "Your full name",
+    "Zeichenfeld für die Unterschrift"
+        => "Signature pad",
+    "Mit Maus, Finger oder Stift im Feld unterschreiben."
+        => "Sign in the field with mouse, finger or stylus.",
+    "Tipp: Für mehr Platz das Gerät drehen."
+        => "Tip: rotate your device for more space.",
+    "Unterschreiben"
+        => "Sign",
+    "Grundlage"
+        => "Basis",
+    "Ein fertiges PDF hochladen. Es bleibt unverändert; die Unterschriften stehen in einem separaten Signaturprotokoll."
+        => "Upload a finished PDF. It stays unchanged; the signatures go into a separate signature record.",
+    "PDF hochladen"
+        => "Upload PDF",
+    "Muster – keine Rechtsberatung, vor Verwendung prüfen lassen."
+        => "Sample – not legal advice, have it reviewed before use.",
+    "ohne Portalzugang"
+        => "no portal access",
+    "Mehrfachauswahl mit Strg bzw. Cmd. Empfänger lassen sich später ändern."
+        => "Select several with Ctrl or Cmd. Recipients can be changed later.",
+    "Vielen Dank! Ihre Unterschrift ist gespeichert."
+        => "Thank you! Your signature has been saved.",
+    "Ihre Ablehnung ist bei uns angekommen."
+        => "We have received your rejection.",
+    "Dokumente"
+        => "Documents",
+    "Verträge und Vereinbarungen zum Lesen, Herunterladen und elektronischen Unterschreiben."
+        => "Contracts and agreements to read, download and sign electronically.",
+    "%d wartet auf Ihre Unterschrift"
+        => "%d awaiting your signature",
+    "Unterschrieben"
+        => "Signed",
+    "Von Ihnen unterschrieben"
+        => "Signed by you",
+    "Bitte unterschreiben"
+        => "Please sign",
+    "Bitte unterschreiben bis"
+        => "Please sign by",
+    "Dieses Dokument liegt als PDF vor. Bitte öffnen und vollständig lesen, bevor Sie unterschreiben."
+        => "This document is a PDF. Please open it and read it in full before you sign.",
+    "Lesen & unterschreiben"
+        => "Read & sign",
+    "Lesen"
+        => "Read",
+    "PDF öffnen / herunterladen"
+        => "Open / download PDF",
+    "Jetzt unterschreiben"
+        => "Sign now",
+    "Die Frist ist abgelaufen – bitte melden Sie sich bei uns."
+        => "The deadline has passed – please get in touch with us.",
+    "Danke! Sobald alle Parteien unterschrieben haben, erhalten Sie das fertige Dokument."
+        => "Thank you! You will receive the final document once all parties have signed.",
+    "Ihr Grund:"
+        => "Your reason:",
+    "Was sollen wir ändern?"
+        => "What should we change?",
+    "Dokument wirklich ablehnen?"
+        => "Really reject the document?",
+    "Dokument ablehnen"
+        => "Reject document",
+    "Dokument unterschreiben"
+        => "Sign document",
+    "Prüfsumme (SHA-256) des Dokuments:"
+        => "Checksum (SHA-256) of the document:",
+    "Mit Finger, Stift oder Maus im Feld unterschreiben."
+        => "Sign in the field with finger, stylus or mouse.",
+    "Zur Bestätigung: Ihr Zugangscode"
+        => "To confirm: your access code",
+    "Verbindlich unterschreiben"
+        => "Sign bindingly",
+    "Dokumente zur Unterschrift"
+        => "Documents for signature",
+    "Die Empfänger bekommen eine E-Mail, wenn Sie ein Dokument zur Unterschrift senden, und das unterschriebene PDF, sobald alle unterschrieben haben."
+        => "Recipients get an email when you send a document for signature, and the signed PDF once everyone has signed.",
+    "Unterschrift oder Ablehnung (an Sie)"
+        => "Signature or rejection (to you)",
+    "Sie bekommen eine E-Mail an Ihre eigene Adresse, wenn ein Kunde ein Dokument unterschreibt oder ablehnt, und das Ergebnis nach dem Abschluss."
+        => "You get an email at your own address when a client signs or rejects a document, and the result once it is completed.",
+    "Seite %s von %s"
+        => "Page %s of %s",
+    "Dieses Protokoll gehört zu dem unten bezeichneten PDF-Dokument. Das Dokument selbst wurde nicht verändert; die Zuordnung erfolgt über seinen SHA-256-Hashwert. Stimmt der Hashwert einer vorliegenden Datei mit dem hier angegebenen überein, ist sie das unterzeichnete Dokument."
+        => "This record belongs to the PDF document named below. The document itself was not changed; it is identified by its SHA-256 hash. If the hash of a file at hand matches the one given here, it is the signed document.",
+    "Dokument"
+        => "Document",
+    "SHA-256"
+        => "SHA-256",
+    "Signaturseite"
+        => "Signature page",
+    "Die folgenden Personen haben das Dokument %s elektronisch unterzeichnet (einfache elektronische Signatur). Unterzeichnet wurde die Fassung mit dem SHA-256-Hashwert:"
+        => "The following persons signed document %s electronically (simple electronic signature). The version signed has the SHA-256 hash:",
+    "Name (getippt)"
+        => "Name (typed)",
+    "Unterzeichnet am"
+        => "Signed on",
+    "E-Mail"
+        => "Email",
+    "PIN bestätigt"
+        => "PIN confirmed",
+    "ja"
+        => "yes",
+    "nein"
+        => "no",
+    "Dokument-Hash"
+        => "Document hash",
+    "Bild-Hash"
+        => "Image hash",
+    "Zustimmung"
+        => "Consent",
+    "Prüfprotokoll"
+        => "Audit trail",
+    "Protokollkette"
+        => "Log chain",
+    "intakt (jeder Eintrag enthält den Hash seines Vorgängers)"
+        => "intact (each entry contains the hash of its predecessor)",
+    "BESCHÄDIGT"
+        => "DAMAGED",
+    "Ereignis"
+        => "Event",
+    "Person"
+        => "Person",
+    "Einfache elektronische Signatur im Sinne von Art. 3 Nr. 10 eIDAS-Verordnung. Sie ersetzt nicht die gesetzliche Schriftform (§ 126 BGB)."
+        => "Simple electronic signature within the meaning of Art. 3 No. 10 of the eIDAS Regulation. It does not replace the statutory written form (Section 126 German Civil Code).",
+    "Erstellt"
+        => "Created",
+    "Bearbeitet"
+        => "Edited",
+    "Gesperrt"
+        => "Locked",
+    "Entsperrt"
+        => "Unlocked",
+    "Versendet"
+        => "Sent",
+    "Angesehen"
+        => "Viewed",
+    "Gelöscht"
+        => "Deleted",
+    "Unterzeichner hinzugefügt"
+        => "Signer added",
+    "Unterzeichner entfernt"
+        => "Signer removed",
+    "Geheimhaltungsvereinbarung, gegenseitig (NDA)"
+        => "Non-disclosure agreement, mutual (NDA)",
+    "Beide Seiten tauschen vertrauliche Informationen aus und verpflichten sich gleichermaßen."
+        => "Both sides exchange confidential information and are bound equally.",
+    "Vertragsstrafe aufnehmen"
+        => "Include a contractual penalty",
+    "Zweck des Informationsaustauschs"
+        => "Purpose of the information exchange",
+    "Laufzeit in Jahren"
+        => "Term in years",
+    "Nachwirkung nach Vertragsende in Jahren"
+        => "Survival after the end of the agreement in years",
+    "Höchstbetrag der Vertragsstrafe in EUR"
+        => "Maximum contractual penalty in EUR",
+    "Gerichtsstand (Ort)"
+        => "Place of jurisdiction",
+    "Geheimhaltungsvereinbarung, einseitig – wir verpflichten uns (NDA)"
+        => "Non-disclosure agreement, one-way – we are bound (NDA)",
+    "Der Kunde gibt Informationen preis, nur Ihre Seite verpflichtet sich zur Vertraulichkeit."
+        => "The client discloses information; only your side commits to confidentiality.",
+    "Dienstleistungsvertrag (Rahmen)"
+        => "Service agreement (framework)",
+    "Einfacher Rahmen für laufende Dienstleistungen mit Vergütung, Laufzeit und Haftung."
+        => "Simple framework for ongoing services with fees, term and liability.",
+    "Beschreibung der Leistungen"
+        => "Description of the services",
+    "Vergütung (z. B. 95 EUR je Stunde zzgl. USt.)"
+        => "Fee (e.g. 95 EUR per hour plus VAT)",
+    "Zahlungsziel in Tagen"
+        => "Payment term in days",
+    "Vertragsbeginn (Datum)"
+        => "Start of the agreement (date)",
+    "Kündigungsfrist (z. B. drei Monate zum Monatsende)"
+        => "Notice period (e.g. three months to the end of a month)",
+    "Auftragsverarbeitung nach Art. 28 DSGVO (AVV, Kurzfassung)"
+        => "Data processing under Art. 28 GDPR (DPA, short form)",
+    "Kurze Vereinbarung zur Verarbeitung personenbezogener Daten im Auftrag des Kunden."
+        => "Short agreement on processing personal data on behalf of the client.",
+    "Hauptleistung, in deren Rahmen Daten verarbeitet werden"
+        => "Main service in the course of which data is processed",
+    "Arten personenbezogener Daten"
+        => "Types of personal data",
+    "Kategorien betroffener Personen"
+        => "Categories of data subjects",
+    "Technische und organisatorische Maßnahmen (Kurzbeschreibung oder Verweis)"
+        => "Technical and organisational measures (short description or reference)",
+    "Unterauftragsverarbeiter (Name, Sitz, Leistung)"
+        => "Sub-processors (name, location, service)",
+    "Leeres Dokument"
+        => "Blank document",
+    "Eigener Text im Editor, mit Platzhaltern und Signaturseite."
+        => "Your own text in the editor, with placeholders and a signature page.",
+    "Geheimhaltungsvereinbarung (NDA)"
+        => "Non-disclosure agreement (NDA)",
+    "Vertrag"
+        => "Contract",
+    "Auftragsverarbeitung (AVV)"
+        => "Data processing agreement (DPA)",
+    "Sonstiges Dokument"
+        => "Other document",
+    "Zur Unterschrift"
+        => "Out for signature",
+    "Widerrufen"
+        => "Revoked",
+    "Ich habe das Dokument „%s“ (%s) gelesen und erkläre mit meiner elektronischen Unterschrift mein Einverständnis mit seinem Inhalt. Mir ist bekannt, dass mein Name, meine Unterschrift, der Zeitpunkt, meine IP-Adresse und der Hashwert des Dokuments als Nachweis gespeichert werden."
+        => "I have read the document “%s” (%s) and with my electronic signature I agree to its content. I am aware that my name, my signature, the time, my IP address and the hash of the document are stored as evidence.",
+    "Das Dokument kann nicht mehr geändert werden."
+        => "The document can no longer be changed.",
+    "Die Datei ist größer als %d MB."
+        => "The file is larger than %d MB.",
+    "Nur PDF-Dateien sind erlaubt."
+        => "Only PDF files are allowed.",
+    "Die Datei ist kein gültiges PDF."
+        => "The file is not a valid PDF.",
+    "Nur ein Entwurf lässt sich sperren."
+        => "Only a draft can be locked.",
+    "Bitte mindestens einen Empfänger hinzufügen."
+        => "Please add at least one recipient.",
+    "Es sind noch Platzhalter offen: %s"
+        => "Placeholders still open: %s",
+    "Das Dokument ist leer."
+        => "The document is empty.",
+    "Bitte zuerst ein PDF hochladen."
+        => "Please upload a PDF first.",
+    "Das Dokument wurde inzwischen geändert."
+        => "The document has been changed in the meantime.",
+    "Nur ein gesperrtes Dokument lässt sich senden."
+        => "Only a locked document can be sent.",
+    "Bitte zuerst für die eigene Firma unterschreiben."
+        => "Please sign for your own company first.",
+    "Ohne Portalzugang: %s. Bitte zuerst unter Kontakte einen Zugang einrichten."
+        => "No portal access: %s. Please set up access under Contacts first.",
+    "Dieses Dokument kann nicht mehr unterschrieben werden."
+        => "This document can no longer be signed.",
+    "Die Frist zum Unterschreiben ist abgelaufen."
+        => "The deadline for signing has passed.",
+    "Bitte geben Sie Ihren vollständigen Namen ein."
+        => "Please enter your full name.",
+    "Bitte bestätigen Sie die Zustimmungserklärung."
+        => "Please confirm the declaration of consent.",
+    "Das Dokument stimmt nicht mehr mit der angezeigten Fassung überein. Bitte laden Sie die Seite neu."
+        => "The document no longer matches the version shown. Please reload the page.",
+    "Dieses Dokument kann nicht mehr abgelehnt werden."
+        => "This document can no longer be rejected.",
+    "Neues Dokument zur Unterschrift"
+        => "New document for signature",
+    "Geht an jeden Empfänger, sobald Sie ein Dokument zur Unterschrift senden."
+        => "Goes to every recipient as soon as you send a document for signature.",
+    "Dokument vollständig unterschrieben"
+        => "Document fully signed",
+    "Geht an alle Parteien, sobald alle unterschrieben haben – mit dem unterschriebenen PDF im Anhang."
+        => "Goes to all parties once everyone has signed – with the signed PDF attached.",
+    "Dokument unterschrieben (an Sie)"
+        => "Document signed (to you)",
+    "Geht an Ihre eigene Adresse, wenn ein Kunde im Portal unterschreibt."
+        => "Goes to your own address when a client signs in the portal.",
+    "Dokument abgelehnt (an Sie)"
+        => "Document rejected (to you)",
+    "Geht an Ihre eigene Adresse, wenn ein Kunde ein Dokument im Portal ablehnt."
+        => "Goes to your own address when a client rejects a document in the portal.",
+    "{{firma}}: Bitte unterschreiben – {{titel}}"
+        => "{{firma}}: Please sign – {{titel}}",
+    "Hallo {{kunde}},\n\nin Ihrem Portal liegt ein Dokument zur Unterschrift bereit:\n{{titel}} ({{nummer}})\n\n{{nachricht}}\n\nBitte unterschreiben bis: {{frist}}\n\nSie können das Dokument im Portal lesen, herunterladen und direkt elektronisch unterschreiben."
+        => "Hello {{kunde}},\n\na document is ready for your signature in your portal:\n{{titel}} ({{nummer}})\n\n{{nachricht}}\n\nPlease sign by: {{frist}}\n\nYou can read, download and sign the document electronically right in the portal.",
+    "Dokument im Portal ansehen"
+        => "View document in the portal",
+    "{{firma}}: Unterschrieben – {{titel}}"
+        => "{{firma}}: Signed – {{titel}}",
+    "Hallo {{kunde}},\n\ndas Dokument „{{titel}}“ ({{nummer}}) wurde von allen Parteien unterschrieben. Das unterschriebene PDF mit Signatur- und Prüfprotokoll finden Sie im Anhang und jederzeit im Portal."
+        => "Hello {{kunde}},\n\nthe document “{{titel}}” ({{nummer}}) has been signed by all parties. You will find the signed PDF with signature page and audit trail attached and in the portal at any time.",
+    "Im Portal ansehen"
+        => "View in the portal",
+    "Unterschrieben: {{titel}} ({{nummer}})"
+        => "Signed: {{titel}} ({{nummer}})",
+    "{{kunde}} hat das Dokument „{{titel}}“ ({{nummer}}) im Portal unterschrieben."
+        => "{{kunde}} signed the document “{{titel}}” ({{nummer}}) in the portal.",
+    "Im Panel öffnen"
+        => "Open in the panel",
+    "Abgelehnt: {{titel}} ({{nummer}})"
+        => "Rejected: {{titel}} ({{nummer}})",
+    "{{kunde}} hat das Dokument „{{titel}}“ ({{nummer}}) im Portal abgelehnt.\n\nGrund: {{grund}}"
+        => "{{kunde}} rejected the document “{{titel}}” ({{nummer}}) in the portal.\n\nReason: {{grund}}",
+    "%d Dokument(e) warten auf Unterschrift"
+        => "%d document(s) awaiting signature",
+    "Die Unterschrift konnte nicht gelesen werden. Bitte erneut zeichnen."
+        => "The signature could not be read. Please draw it again.",
+    "Die Unterschrift ist zu groß. Bitte erneut zeichnen."
+        => "The signature is too large. Please draw it again.",
+    "Das Zeichenfeld hat ein ungültiges Format."
+        => "The signature pad has an invalid format.",
+    "Bitte unterschreiben Sie im Zeichenfeld."
+        => "Please sign in the signature pad.",
 ];
