@@ -58,6 +58,7 @@ require_once $wurzel . '/includes/logging.php';
 require_once $wurzel . '/includes/mail_log.php';
 require_once $wurzel . '/includes/mail_templates.php';
 require_once $wurzel . '/includes/upload_helper.php';
+require_once $wurzel . '/includes/portal_upload.php';
 require_once $wurzel . '/includes/invoice_payments.php';
 require_once $wurzel . '/includes/task_links.php';
 require_once $wurzel . '/includes/portal_notify.php';
@@ -87,7 +88,7 @@ function seite_rendern(PDO $pdo, array $get, ?string $sprache = null): void
     // oben schon geladen.
     $quelle = preg_replace(
         '/^\s*require_once .*(config\.php|auth\.php|session\.php|csrf\.php|logging\.php|mail_log\.php'
-        . '|mail_templates\.php|upload_helper\.php|invoice_payments\.php|task_links\.php'
+        . '|mail_templates\.php|upload_helper\.php|portal_upload\.php|invoice_payments\.php|task_links\.php'
         . '|portal_notify\.php|autoload\.php).*$/m',
         '// (im Test ersetzt)',
         $quelle

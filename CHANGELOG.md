@@ -9,6 +9,22 @@ private history.
 ## [Unreleased]
 
 ### Added
+- **Bulk delete for website enquiries.** The enquiries widget on the
+  dashboard gets a checkbox per row, "select all" and a "Delete n" button.
+  The selection lives in a set rather than only in the checkboxes, so the
+  live poll that redraws the list does not wipe it. The server takes
+  `lead_ids[]` alongside the old single `lead_id` and logs each deletion.
+- **Large uploads in the client portal, with a configurable limit.**
+  Customers can now upload files up to 1.5 GB (Settings → System →
+  "Client portal: file uploads", 1–10240 MB). The browser sends files in
+  chunks of at most 8 MB, kept below `upload_max_filesize` and
+  `post_max_size`, so the host's PHP limits no longer cap the file size.
+  The server appends the chunks to a partial file under the locked
+  `uploads/client_assets/.partial/`, checks free disk space before the
+  first chunk and runs the MIME/extension check on the finished file.
+  Partial files left behind for more than a day are removed. Logic in
+  `includes/portal_upload.php`, tests in `tools/test_portal_upload.php`.
+
 - **The portal calls back.** Until now the panel showed every move the
   customer made as a badge in the sidebar, while the customer heard
   nothing in return: a reply in the project discussion, an answer on a
@@ -246,6 +262,17 @@ private history.
   check 1.
 
 ### Fixed
+- **Portal: the upload limit the customer saw was not the one enforced.**
+  The portal promised 100 MB, while `validate_upload()` rejected anything
+  over 20 MB — reported to the customer as "file type blocked".
+- **Portal: actions ran without the PIN.** All write actions (accept or
+  decline a quote, upload or delete files, change the profile, approve
+  milestones, tickets) were handled before the PIN check, so the access
+  link alone was enough. They now require a PIN session; a failed PIN
+  attempt cannot carry other actions along.
+- **Portal: an existing PIN could be overwritten.** `set_portal_pin` did
+  not check whether a PIN was already set, so anyone with the link could
+  set a new one and was signed in straight away.
 - **A newly created project was invisible in the portal.** Creating a
   project wrote `tasks.contact_id` but never a row in `task_contacts`;
   only editing did. The customer saw the project only after someone

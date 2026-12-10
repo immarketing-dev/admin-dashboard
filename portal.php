@@ -3,6 +3,7 @@ require_once 'config.php';
 require_once __DIR__ . '/includes/logging.php';
 require_once __DIR__ . '/includes/mail_log.php';
 require_once 'includes/upload_helper.php';
+require_once __DIR__ . '/includes/portal_upload.php';
 require_once 'includes/session.php';
 require_once 'includes/csrf.php';
 require_once 'includes/invoice_payments.php';
@@ -170,7 +171,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     demo_guard();
 
     // ── PIN: Zugangscode erstmalig vergeben
-    if (isset($_POST['action']) && $_POST['action'] === 'set_portal_pin') {
+    // Nur solange noch keiner gesetzt ist: sonst koennte jeder, der den
+    // Link kennt, die PIN des Kunden ueberschreiben und waere angemeldet.
+    if (isset($_POST['action']) && $_POST['action'] === 'set_portal_pin' && empty($client['portal_pin'])) {
         $pin  = trim($_POST['pin'] ?? '');
         $pin2 = trim($_POST['pin_confirm'] ?? '');
         if (mb_strlen($pin) < 4) {
@@ -226,6 +229,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+    }
+
+    // ── Ab hier nur mit PIN-Sitzung ─────────────────────────────────
+    // Die Aktionen unten liefen frueher vor der PIN-Pruefung weiter
+    // unten: wer nur den Link kannte, konnte ohne PIN Angebote annehmen,
+    // Dateien hochladen oder loeschen und das Profil aendern.
+    if (empty($_SESSION[$_sess_key])) {
+        $_pin_aktion = in_array($_POST['action'] ?? '', ['set_portal_pin', 'verify_portal_pin'], true);
+        if (!$_pin_aktion) {
+            if (demo_ist_ajax()) { http_response_code(401); echo 'ERR_AUTH'; exit(); }
+            header("Location: portal?token=$token"); exit();
+        }
+        // Fehlgeschlagene PIN-Eingabe: die Seite zeigt gleich die
+        // PIN-Maske mit Fehlermeldung. Keine der folgenden Aktionen darf
+        // dabei mitlaufen - auch nicht, wenn jemand ihre Felder an das
+        // PIN-Formular haengt.
+        $_POST  = ['action' => $_POST['action']];
+        $_FILES = [];
     }
 
     // AJAX: Meilenstein-Kommentar hinzufügen
@@ -422,9 +443,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header("Location: portal?token=$token&msg=reply_sent#support"); exit();
     }
 
-    // Datei-Upload (AJAX)
-    if (isset($_FILES['asset_files'])) {
-        $task_id    = (int)$_POST['task_id'];
+    // Datei-Upload (AJAX, in Stuecken - siehe includes/portal_upload.php)
+    if (isset($_POST['action']) && $_POST['action'] === 'upload_chunk') {
+        $task_id = (int)($_POST['task_id'] ?? 0);
 
         // Die Projektnummer kam bisher ungeprueft aus dem Formular - damit
         // liess sich eine Datei in ein beliebiges fremdes Projekt legen.
@@ -436,19 +457,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $upload_dir = 'uploads/client_assets/';
         if (!is_dir($upload_dir)) mkdir($upload_dir, 0755, true);
-        foreach ($_FILES['asset_files']['tmp_name'] as $k => $tmp) {
-            $name = basename($_FILES['asset_files']['name'][$k]);
-            $size = $_FILES['asset_files']['size'][$k];
-            if (!$tmp) continue;
-            $err = validate_upload($tmp, $name, $size);
-            if ($err) { echo "ERR_TYPE:$name"; exit(); }
-            $safe = safe_filename($name);
-            if (move_uploaded_file($tmp, $upload_dir . $safe)) {
-                $pdo->prepare("INSERT INTO client_assets (task_id,file_name,file_path,dashboard_seen,uploaded_by,uploaded_by_contact_id,uploaded_by_name) VALUES (?,?,?,0,'client',?,?)")->execute([$task_id,$name,$upload_dir.$safe,$client["id"],$client["name"]]);
-                log_event($pdo, 'PORTAL_UPLOAD', "Kunde {$client['name']} lud hoch: $name");
-            }
+        // Ein grosses Stueck darf nicht am Zeitlimit des Skripts scheitern.
+        @set_time_limit(300);
+
+        $erg = portal_chunk_annehmen($_POST, $_FILES['chunk'] ?? [], (int)$client['id'],
+                                     $upload_dir, portal_upload_max_bytes());
+        if ($erg['status'] === 'DONE') {
+            $pdo->prepare("INSERT INTO client_assets (task_id,file_name,file_path,dashboard_seen,uploaded_by,uploaded_by_contact_id,uploaded_by_name) VALUES (?,?,?,0,'client',?,?)")->execute([$task_id,$erg['name'],$erg['path'],$client["id"],$client["name"]]);
+            log_event($pdo, 'PORTAL_UPLOAD', "Kunde {$client['name']} lud hoch: {$erg['name']}");
         }
-        echo "OK"; exit();
+        // Nur bekannte Kennungen (NEXT, DONE, ERR_*), daher unbedenklich.
+        echo htmlspecialchars($erg['status'], ENT_QUOTES); exit();
     }
 
     // Meilenstein absegnen
@@ -1524,7 +1543,7 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
                   <div class="upload-zone" data-task-id="<?= $p['id'] ?>" onclick="document.getElementById('file_<?= $p['id'] ?>').click()">
                     <i class="bi bi-cloud-upload-fill fs-2 mb-2 d-block" style="color:var(--color-primary);opacity:.6;"></i>
                     <div class="fw-semibold small text-dark"><?= te('Dateien hochladen') ?></div>
-                    <div class="text-muted mt-1" style="font-size:11px;"><?= te('Klicken oder Dateien hierher ziehen · max. 100 MB') ?></div>
+                    <div class="text-muted mt-1" style="font-size:11px;"><?= te('Klicken oder Dateien hierher ziehen · max. %s', portal_groesse_lesbar(portal_upload_max_mb())) ?></div>
                     <input type="file" id="file_<?= $p['id'] ?>" multiple style="display:none;" onchange="autoUpload(this,<?= $p['id'] ?>)">
                   </div>
                   <div class="progress mt-2" id="box_<?= $p['id'] ?>" style="display:none;height:6px;border-radius:3px;">
@@ -2413,40 +2432,102 @@ function confirmDeleteAsset(btn, id) {
 }
 
 // ── DATEI-UPLOAD ──
-function autoUpload(input, taskId) {
-    const files = input.files;
+// In Stuecken, damit grosse Dateien nicht an upload_max_filesize bzw.
+// post_max_size des Servers scheitern - siehe includes/portal_upload.php.
+const UPLOAD_MAX   = <?= (int) portal_upload_max_bytes() ?>;
+const UPLOAD_CHUNK = <?= (int) portal_chunk_bytes() ?>;
+const UPLOAD_EXT   = <?= json_encode(array_values(array_unique(array_merge(...array_values(ALLOWED_MIME_TYPES))))) ?>;
+const UPLOAD_MSG = {
+    tooBig:    <?= tjs('%s ist zu groß (max. %s).', '{name}', portal_groesse_lesbar(portal_upload_max_mb())) ?>,
+    type:      <?= tjs('Dateityp .%s ist nicht erlaubt.', '{ext}') ?>,
+    typeSrv:   <?= tjs('Dieser Dateityp ist gesperrt.') ?>,
+    forbidden: <?= tjs('Für dieses Projekt haben Sie keine Berechtigung.') ?>,
+    space:     <?= tjs('Auf dem Server ist nicht genug Speicherplatz frei. Bitte melden Sie sich bei uns.') ?>,
+    failed:    <?= tjs('Der Upload von %s ist fehlgeschlagen. Bitte versuchen Sie es erneut.', '{name}') ?>
+};
+
+function uploadId() {
+    const a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Ein Stueck senden; liefert die Antwort des Servers als Text.
+// Netzwerkfehler und 5xx werden bis zu dreimal wiederholt.
+function sendChunk(fd, onProgress) {
+    return new Promise((resolve, reject) => {
+        let versuch = 0;
+        const los = () => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', 'portal?token=' + PORTAL_TOKEN, true);
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded); };
+            const nochmal = () => { if (++versuch < 3) setTimeout(los, 1000 * versuch); else reject('ERR_NETWORK'); };
+            xhr.onerror = nochmal;
+            xhr.onload = () => {
+                // 403 kommt entweder vom Projekt-Riegel (ERR_FORBIDDEN) oder
+                // aus der Demo (JSON mit demo:true, nichts wird gespeichert).
+                // Sitzung abgelaufen: Seite neu laden, sie zeigt die PIN-Maske.
+                if (xhr.status === 401) { window.location.reload(); return; }
+                if (xhr.status === 403) return resolve(xhr.responseText.trim() === 'ERR_FORBIDDEN' ? 'ERR_FORBIDDEN' : 'ERR_DEMO');
+                if (xhr.status >= 500) return nochmal();
+                resolve(xhr.responseText.trim());
+            };
+            xhr.send(fd);
+        };
+        los();
+    });
+}
+
+async function autoUpload(input, taskId) {
+    const files = Array.from(input.files);
     if (!files.length) return;
-    const MAX = 100 * 1024 * 1024;
-    const forbidden = ['php','phtml','exe','sh','js','html','htm'];
-    const fd = new FormData();
-    fd.append('csrf_token', PORTAL_CSRF);
-    fd.append('task_id', taskId);
-    for (let f of files) {
-        const ext = f.name.split('.').pop().toLowerCase();
-        if (forbidden.includes(ext)) { alert(<?= tjs('Dateityp .') ?> + ext + ' ist nicht erlaubt.'); input.value=''; return; }
-        if (f.size > MAX) { alert(f.name + <?= tjs(' ist zu groß (max. 100 MB).') ?>); input.value=''; return; }
-        fd.append('asset_files[]', f);
+    for (const f of files) {
+        const ext = f.name.includes('.') ? f.name.split('.').pop().toLowerCase() : '';
+        if (!UPLOAD_EXT.includes(ext)) { alert(UPLOAD_MSG.type.replace('{ext}', ext)); input.value=''; return; }
+        if (f.size > UPLOAD_MAX) { alert(UPLOAD_MSG.tooBig.replace('{name}', f.name)); input.value=''; return; }
     }
-    document.getElementById('box_' + taskId).style.display = 'block';
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', 'portal?token=' + PORTAL_TOKEN, true);
-    xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-    xhr.upload.onprogress = e => { if (e.lengthComputable) document.getElementById('bar_'+taskId).style.width = Math.round(e.loaded/e.total*100)+'%'; };
-    xhr.onload = () => {
-        if (xhr.status === 403) {
-            // In der Demo wird nichts gespeichert; die Fortschritts-
-            // anzeige bliebe sonst dauerhaft stehen.
-            if (window.demoHinweis) demoHinweis();
-            document.getElementById('box_' + taskId).style.display = 'none';
-            return;
-        }
-        const r = xhr.responseText.trim();
-        if (r.startsWith('ERR_SIZE'))  { alert(<?= tjs('Datei zu groß (max. 100 MB).') ?>); document.getElementById('box_'+taskId).style.display='none'; }
-        else if (r.startsWith('ERR_FORBIDDEN')) { alert(<?= tjs('Für dieses Projekt haben Sie keine Berechtigung.') ?>); document.getElementById('box_'+taskId).style.display='none'; }
-        else if (r.startsWith('ERR_TYPE')) { alert(<?= tjs('Dieser Dateityp ist gesperrt.') ?>); document.getElementById('box_'+taskId).style.display='none'; }
-        else if (xhr.status === 200)  { window.location.href = 'portal?token='+PORTAL_TOKEN+'&msg=uploaded'; }
-    };
-    xhr.send(fd);
+
+    const box = document.getElementById('box_' + taskId);
+    const bar = document.getElementById('bar_' + taskId);
+    const gesamt = files.reduce((s, f) => s + f.size, 0) || 1;
+    let fertig = 0;
+    box.style.display = 'block';
+    bar.style.width = '0%';
+    const stop = msg => { if (msg) alert(msg); box.style.display = 'none'; input.value = ''; };
+
+    for (const f of files) {
+        const id = uploadId();
+        let offset = 0;
+        do {
+            const stueck = f.slice(offset, offset + UPLOAD_CHUNK);
+            const fd = new FormData();
+            fd.append('csrf_token', PORTAL_CSRF);
+            fd.append('action', 'upload_chunk');
+            fd.append('task_id', taskId);
+            fd.append('upload_id', id);
+            fd.append('offset', offset);
+            fd.append('file_size', f.size);
+            fd.append('file_name', f.name);
+            fd.append('chunk', stueck, f.name);
+            let r;
+            try {
+                r = await sendChunk(fd, geladen => {
+                    bar.style.width = Math.min(100, Math.round((fertig + offset + geladen) / gesamt * 100)) + '%';
+                });
+            } catch (e) { return stop(UPLOAD_MSG.failed.replace('{name}', f.name)); }
+
+            if (r === 'ERR_DEMO') { if (window.demoHinweis) demoHinweis(); return stop(); }
+            if (r === 'ERR_FORBIDDEN') return stop(UPLOAD_MSG.forbidden);
+            if (r === 'ERR_SIZE')      return stop(UPLOAD_MSG.tooBig.replace('{name}', f.name));
+            if (r === 'ERR_TYPE')      return stop(UPLOAD_MSG.typeSrv);
+            if (r === 'ERR_SPACE')     return stop(UPLOAD_MSG.space);
+            if (r !== 'NEXT' && r !== 'DONE') return stop(UPLOAD_MSG.failed.replace('{name}', f.name));
+            offset += stueck.size;
+        } while (offset < f.size);
+        fertig += f.size;
+    }
+    window.location.href = 'portal?token=' + PORTAL_TOKEN + '&msg=uploaded';
 }
 
 // ── TICKET: PRIORITÄT PER AJAX ÄNDERN ──

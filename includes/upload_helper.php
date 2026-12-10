@@ -55,10 +55,14 @@ function detect_mime_type(string $tmp_name): ?string {
 /**
  * Prüft eine hochgeladene Datei auf MIME-Typ, Endung und Größe.
  * Gibt null bei Erfolg zurück, sonst eine Fehlermeldung.
+ *
+ * $max_bytes: eigenes Limit (das Kundenportal hat ein einstellbares,
+ * siehe includes/portal_upload.php); ohne Angabe gilt MAX_UPLOAD_BYTES.
  */
-function validate_upload(string $tmp_name, string $original_name, int $file_size): ?string {
-    if ($file_size > MAX_UPLOAD_BYTES) {
-        return "Datei zu groß (max. 20 MB): " . htmlspecialchars($original_name);
+function validate_upload(string $tmp_name, string $original_name, int $file_size, ?int $max_bytes = null): ?string {
+    $max_bytes = $max_bytes ?? MAX_UPLOAD_BYTES;
+    if ($file_size > $max_bytes) {
+        return "Datei zu groß (max. " . (int) round($max_bytes / 1048576) . " MB): " . htmlspecialchars($original_name);
     }
 
     $ext  = strtolower(pathinfo($original_name, PATHINFO_EXTENSION));
