@@ -294,9 +294,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // ── Dokument ablehnen ───────────────────────────────────────────
+    // Wie beim Unterschreiben mit PIN-Bestaetigung: die Ablehnung beendet
+    // das Dokument fuer alle Parteien und steht ebenso im Protokoll.
     if (isset($_POST['action']) && $_POST['action'] === 'decline_document') {
         $_ds = dok_signer_fuer_kontakt($pdo, (int)($_POST['signer_id'] ?? 0), (int)$client['id']);
         if ($_ds) {
+            $_pin = dok_pin_bestaetigen($pdo, (int)$client['id'], (string)($_POST['pin'] ?? ''));
+            if (!$_pin['ok']) {
+                if (!empty($_pin['gesperrt'])) {
+                    unset($_SESSION[$_sess_key]);
+                    log_event($pdo, 'PORTAL_PIN_LOCKED', "Portalzugang von {$client['name']} beim Ablehnen gesperrt.");
+                    header("Location: portal?token=$token"); exit();
+                }
+                $_SESSION['portal_dok_fehler'] = $_pin['fehler'];
+                header("Location: portal?token=$token&doc=" . (int)$_ds['document_id'] . '#documents'); exit();
+            }
             $_erg = dok_ablehnen($pdo, (int)$_ds['id'], (string)($_POST['reason'] ?? ''), $client['name'],
                                  log_client_ip(), $_SERVER['HTTP_USER_AGENT'] ?? null);
             if ($_erg['ok']) {
@@ -1998,6 +2010,8 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
             <label class="section-label" for="drg_<?= (int) $d['id'] ?>"><?= te('Grund (optional)') ?></label>
             <textarea name="reason" id="drg_<?= (int) $d['id'] ?>" class="form-control mb-2" rows="2" style="font-size:16px;"
                       placeholder="<?= te('Was sollen wir ändern?') ?>"></textarea>
+            <label class="section-label" for="drp_<?= (int) $d['id'] ?>"><?= te('Zur Bestätigung: Ihr Zugangscode') ?></label>
+            <input type="password" class="form-control mb-2" id="drp_<?= (int) $d['id'] ?>" name="pin" autocomplete="current-password" required style="font-size:16px;">
             <button type="submit" class="btn btn-sm btn-outline-danger fw-bold sig-btn"
                     onclick="return confirm(<?= htmlspecialchars(tjs('Dokument wirklich ablehnen?'), ENT_QUOTES) ?>)"><?= te('Dokument ablehnen') ?></button>
           </form>

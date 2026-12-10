@@ -836,7 +836,10 @@ function dok_unterschreiben(PDO $pdo, int $signer_id, array $d): array
         return ['ok' => false, 'fehler' => signatur_fehlertext($bild['fehler'])];
     }
 
-    $rel = dok_datei_schreiben($doc['id'] . '_sig_' . $signer_id . '.png', $bild['png']);
+    // Zufallsanteil im Namen: zwei gleichzeitige Anfragen schreiben so in
+    // verschiedene Dateien, und die unterlegene loescht nur ihre eigene -
+    // nicht das Bild, auf das die erfolgreiche Unterschrift zeigt.
+    $rel = dok_datei_schreiben($doc['id'] . '_sig_' . $signer_id . '_' . bin2hex(random_bytes(8)) . '.png', $bild['png']);
     $bild_hash = hash('sha256', $bild['png']);
     $jetzt = dok_jetzt();
 
