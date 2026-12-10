@@ -199,6 +199,9 @@ $reihenfolge = [
     'support_tickets', 'ticket_notes', 'wiki_articles', 'wiki_attachments',
     'wiki_client_shares', 'calendar_events', 'event_contacts',
     'monitored_urls', 'url_checks', 'logs', 'mail_log',
+    // Dokumente (Schema 25): Vorlagen vor Dokumenten, Dokumente vor
+    // Unterzeichnern und Ereignissen - wegen der Fremdschluessel.
+    'document_templates', 'documents', 'document_signers', 'document_events',
 ];
 
 // Die Liste oben wird von Hand gepflegt, und das ist die Schwachstelle:

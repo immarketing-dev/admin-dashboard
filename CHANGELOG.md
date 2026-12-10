@@ -321,6 +321,10 @@ private history.
   check 1.
 
 ### Fixed
+- **Demo export missed the document tables.** `tools/export_demo_sql.php`
+  stopped because the seed fills `document_templates`, `documents`,
+  `document_signers` and `document_events`; they are now exported in
+  foreign-key order.
 - **Portal notification mails arrived as raw HTML.** `mail_versenden_roh()`
   always sent the body as plain text, but the portal notifications pass
   the finished HTML frame from `mail_render()` — the customer saw the
