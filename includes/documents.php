@@ -83,6 +83,104 @@ function dok_unterzeichner_status_label(string $status): string
     ][$status] ?? $status;
 }
 
+/** Bootstrap-Icon fuer die Art eines Dokuments. */
+function dok_art_icon(string $kind): string
+{
+    return [
+        'nda'      => 'bi-shield-lock',
+        'contract' => 'bi-file-earmark-text',
+        'dpa'      => 'bi-database-lock',
+    ][$kind] ?? 'bi-file-earmark';
+}
+
+/**
+ * Die Parteien mehrerer Dokumente auf einmal: [doc_id => [Unterzeichner, ...]].
+ * Nur Felder fuer die Anzeige - keine E-Mail, keine IP.
+ */
+function dok_parteien(PDO $pdo, array $doc_ids): array
+{
+    $doc_ids = array_values(array_unique(array_map('intval', $doc_ids)));
+    if ($doc_ids === []) return [];
+    $ph = implode(',', array_fill(0, count($doc_ids), '?'));
+    $st = $pdo->prepare("SELECT id, document_id, party, role, status, name, typed_name, signed_at
+                           FROM document_signers WHERE document_id IN ($ph)
+                          ORDER BY document_id, CASE WHEN party = 'admin' THEN 0 ELSE 1 END, sort_order, id");
+    $st->execute($doc_ids);
+    $erg = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $z) $erg[(int) $z['document_id']][] = $z;
+    return $erg;
+}
+
+/**
+ * Unterschriftenzeile: je Partei eine Linie mit Namen darunter.
+ * $ich = signer_id der Person, die gerade schaut (Portal), sonst null.
+ */
+function dok_parteien_html(array $parteien, ?int $ich = null, bool $kompakt = false): string
+{
+    if ($parteien === []) return '';
+    $html = '<div class="dok-parteien' . ($kompakt ? ' dok-parteien-kompakt' : '') . '">';
+    foreach ($parteien as $p) {
+        $cc = ($p['role'] ?? 'signer') === 'cc';
+        $status = (string) $p['status'];
+        $klasse = $cc ? 'is-cc' : 'is-' . $status;
+        if ($ich !== null && (int) $p['id'] === $ich) $klasse .= ' is-me';
+        $name = $p['party'] === 'admin' ? ((string) ($p['typed_name'] ?: $p['name'])) : (string) $p['name'];
+        if ($name === '') $name = t('Eigene Firma');
+
+        if ($cc) {
+            $linie = '<i class="bi bi-eye" aria-hidden="true"></i>' . te('Zur Kenntnis');
+        } elseif ($status === 'signed') {
+            $linie = '<i class="bi bi-check2" aria-hidden="true"></i>'
+                   . htmlspecialchars(!empty($p['signed_at']) ? date('d.m.Y', strtotime((string) $p['signed_at'])) : t('Unterschrieben'));
+        } elseif ($status === 'declined') {
+            $linie = '<i class="bi bi-x-lg" aria-hidden="true"></i>' . te('Abgelehnt');
+        } elseif ($status === 'viewed') {
+            $linie = '<i class="bi bi-eye" aria-hidden="true"></i>' . te('Angesehen');
+        } else {
+            $linie = '<span class="visually-hidden">' . te('Offen') . '</span>';
+        }
+        $rolle = $p['party'] === 'admin' ? t('Für die Firma') : ($cc ? t('Erhält eine Kopie') : t('Unterschreibt'));
+
+        $html .= '<div class="dok-partei ' . $klasse . '">'
+               . '<div class="dok-partei-linie">' . $linie . '</div>'
+               . '<div class="dok-partei-name" title="' . htmlspecialchars($name) . '"'
+               . (str_contains($klasse, 'is-me') ? ' data-ich="(' . te('Sie') . ')"' : '') . '>' . htmlspecialchars($name) . '</div>'
+               . ($kompakt ? '' : '<div class="dok-partei-rolle">' . htmlspecialchars($rolle) . '</div>')
+               . '</div>';
+    }
+    return $html . '</div>';
+}
+
+/**
+ * Was als Naechstes zu tun ist - fuer Liste und Detail im Panel.
+ * @return array{0: string, 1: string} [Icon, Text]
+ */
+function dok_naechster_schritt(array $doc, array $parteien): array
+{
+    $kontakte = array_filter($parteien, static fn($p) => $p['party'] === 'contact');
+    $admin_offen = (bool) array_filter($parteien, static fn($p) => $p['party'] === 'admin' && $p['status'] !== 'signed');
+    $wartend = array_map(static fn($p) => (string) $p['name'], array_filter($parteien,
+        static fn($p) => ($p['role'] ?? 'signer') === 'signer' && in_array($p['status'], ['pending', 'viewed'], true)));
+    switch ($doc['status']) {
+        case 'draft':
+            if ($kontakte === []) return ['bi-person-plus', t('Empfänger hinzufügen')];
+            return ['bi-lock', t('Text prüfen und sperren')];
+        case 'locked':
+            if ($admin_offen) return ['bi-pen', t('Für die Firma unterschreiben')];
+            return ['bi-send', t('Bereit zum Senden')];
+        case 'sent':
+            return ['bi-hourglass-split', $wartend ? t('Wartet auf %s', implode(', ', $wartend)) : t('Wird abgeschlossen')];
+        case 'completed':
+            return ['bi-patch-check', !empty($doc['completed_at'])
+                ? t('Abgeschlossen am %s', date('d.m.Y', strtotime((string) $doc['completed_at'])))
+                : t('Abgeschlossen')];
+        case 'declined':
+            $wer = array_map(static fn($p) => (string) $p['name'], array_filter($parteien, static fn($p) => $p['status'] === 'declined'));
+            return ['bi-x-octagon', $wer ? t('Abgelehnt von %s', implode(', ', $wer)) : t('Abgelehnt')];
+    }
+    return ['bi-info-circle', ''];
+}
+
 /** Bootstrap-Klassen fuer ein Statusabzeichen. */
 function dok_status_klasse(string $status): string
 {
