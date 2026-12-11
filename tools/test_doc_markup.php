@@ -51,6 +51,9 @@ $q = "Zwischen {{firma}} und {{ kunde }}.\n{{firma}} und \\{{woertlich}} und {{G
 $checks['Platzhalter gefunden, einmal je Name'] = doc_platzhalter_finden($q) === ['firma', 'kunde'];
 $e = doc_platzhalter_ersetzen($q, ['firma' => 'A*B_C GmbH']);
 $checks['Wert wird maskiert eingesetzt'] = strpos($e, 'A\\*B\\_C GmbH') !== false;
+$z = doc_platzhalter_ersetzen("**{{kunde}}**\n{{kunde_ansprechpartner}}\n{{kunde_adresse}}\nEnde", ['kunde' => 'Anna', 'kunde_ansprechpartner' => '', 'kunde_adresse' => 'Hauptstr. 1']);
+$checks['Zeile mit leerem Platzhalter faellt weg'] = $z === "**Anna**\nHauptstr. 1\nEnde";
+$checks['unbekannter Platzhalter-Zeile bleibt'] = doc_platzhalter_ersetzen("{{offen}}\nx", []) === "{{offen}}\nx";
 $checks['fehlender Wert bleibt stehen'] = strpos($e, '{{ kunde }}') !== false;
 $checks['maskierter Wert erscheint woertlich im HTML']
     = strpos(doc_markup_html($e), 'A*B_C GmbH') !== false && strpos(doc_markup_html($e), '<em>') === false;
@@ -80,7 +83,7 @@ foreach ($vorlagen as $key => $vl) {
     // Jede Vorlage: Klausel zur elektronischen Form, keine Marken nach dem
     // Anwenden, und jeder nicht automatische Platzhalter ist beschriftet.
     if (stripos($text, 'elektronisch') === false || strpos($text, '[[') !== false) $alle_ok = false;
-    $auto = ['kunde', 'kunde_name', 'kunde_firma', 'kunde_adresse', 'firma', 'firma_adresse', 'datum', 'dokument_nr', 'projekt', 'titel'];
+    $auto = ['kunde', 'kunde_name', 'kunde_firma', 'kunde_ansprechpartner', 'kunde_adresse', 'firma', 'firma_adresse', 'datum', 'dokument_nr', 'projekt', 'titel'];
     foreach (array_diff(doc_platzhalter_finden($text), $auto) as $ph) {
         if (!isset($vl['felder'][$ph])) { $alle_ok = false; echo "  unbeschriftet: $key/$ph\n"; }
     }

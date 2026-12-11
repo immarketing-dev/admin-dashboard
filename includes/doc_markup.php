@@ -264,6 +264,14 @@ function doc_markup_maskieren(string $wert): string
  */
 function doc_platzhalter_ersetzen(string $quelle, array $werte): string
 {
+    // Eine Zeile, die nur aus einem leeren Platzhalter besteht, faellt ganz
+    // weg - sonst risse sie eine Leerzeile in den Absatz (z. B. die
+    // Ansprechpartner-Zeile bei Kunden ohne Firma).
+    $quelle = (string) preg_replace_callback(
+        '/^[ \t]*(?<!\\\\)\{\{\s*([a-z][a-z0-9_]{0,40})\s*\}\}[ \t]*\n/m',
+        static fn($m) => (array_key_exists($m[1], $werte) && trim((string) $werte[$m[1]]) === '') ? '' : $m[0],
+        $quelle
+    );
     return preg_replace_callback(
         '/(?<!\\\\)\{\{\s*([a-z][a-z0-9_]{0,40})\s*\}\}/',
         static function ($m) use ($werte) {

@@ -91,6 +91,7 @@ $checks['unbekannte Art wird other'] = dok_laden($pdo, $id2)['kind'] === 'other'
 $werte = dok_platzhalter_werte($pdo, $doc);
 $checks['Kunde aus dem ersten Unterzeichner'] = $werte['kunde'] === 'Muster & Söhne*' && $werte['kunde_name'] === 'Anna Muster';
 $checks['Anschrift mehrzeilig'] = $werte['kunde_adresse'] === "Hauptstr. 1\n12345 Berlin";
+$checks['mit Firma: Ansprechpartner darunter'] = $werte['kunde_ansprechpartner'] === 'Anna Muster';
 $offen = dok_offene_platzhalter($pdo, $doc);
 $checks['von Hand zu fuellende Platzhalter offen'] = $offen !== [] && !array_intersect($offen, DOK_AUTO_PLATZHALTER);
 $r = dok_sperren($pdo, $id, 'Admin');

@@ -14,7 +14,8 @@
  * im Vertrag stehen haben.
  *
  * Platzhalter:
- *   automatisch  kunde, kunde_name, kunde_firma, kunde_adresse, firma,
+ *   automatisch  kunde, kunde_name, kunde_firma, kunde_ansprechpartner,
+ *                kunde_adresse, firma,
  *                firma_adresse, datum, dokument_nr, projekt, titel
  *   von Hand     alles andere ({{zweck}}, {{laufzeit_jahre}} ...) -
  *                documents.php fragt die Werte vor dem Sperren ab
@@ -31,7 +32,7 @@ function dok_vorlage_parteien(string $wir, string $sie): string
     return "zwischen\n\n"
         . "**{{firma}}**\n{{firma_adresse}}\n– nachfolgend „{$wir}“ –\n\n"
         . "und\n\n"
-        . "**{{kunde}}**\n{{kunde_adresse}}\n– nachfolgend „{$sie}“ –\n\n";
+        . "**{{kunde}}**\n{{kunde_ansprechpartner}}\n{{kunde_adresse}}\n– nachfolgend „{$sie}“ –\n\n";
 }
 
 /** Die Klausel zur elektronischen Unterzeichnung - in jeder Vorlage gleich. */

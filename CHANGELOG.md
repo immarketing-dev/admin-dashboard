@@ -8,6 +8,18 @@ private history.
 
 ## [Unreleased]
 
+### Fixed
+- **Documents name the contact person, not only the company.** The
+  parties block of every template now shows the company and below it the
+  contact's name (new placeholder `{{kunde_ansprechpartner}}`, empty
+  without a company; a line holding only an empty placeholder is dropped).
+  The signature page lists the contact's company.
+- **Audit log in the final PDF redesigned.** Columns overlapped (timestamp
+  with time zone ran into the event). The log now has a framed summary
+  (document, SHA-256, completed, time zone, chain status with a coloured
+  dot) and a timeline: date and time on the left, a coloured dot per
+  event, event, person and IP on the right, detail and hash below.
+
 ### Changed
 - **Documents page and portal documents redesigned.** Each party now
   appears as a signature line (solid and green once signed, dashed while
