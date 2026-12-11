@@ -2405,12 +2405,6 @@ return [
         => "No documents yet.",
     "Legen Sie eine NDA, einen Vertrag oder eine AVV an und lassen Sie sie im Kundenportal unterschreiben."
         => "Create an NDA, a contract or a DPA and have it signed in the client portal.",
-    "Nr."
-        => "No.",
-    "Status"
-        => "Status",
-    "Unterschriften"
-        => "Signatures",
     "Angelegt"
         => "Created",
     "Eigene Vorlagen"
@@ -2513,8 +2507,6 @@ return [
         => "The document can only be locked once all placeholders are filled in.",
     "Einsetzen"
         => "Insert",
-    "Unterzeichner"
-        => "Signers",
     "Noch keine Empfänger."
         => "No recipients yet.",
     "Für die eigene Firma"
@@ -2881,4 +2873,46 @@ return [
         => "{{firma}}: New document – {{titel}}",
     "Hallo {{kunde}},\n\nin Ihrem Portal liegt ein Dokument für Sie bereit:\n{{titel}} ({{nummer}})\n\n{{nachricht}}\n\nSie erhalten es zur Kenntnis, eine Unterschrift von Ihnen ist nicht erforderlich. Sobald alle Unterschriften vorliegen, bekommen Sie das fertige Dokument per E-Mail."
         => "Hello {{kunde}},\n\na document is waiting for you in your portal:\n{{titel}} ({{nummer}})\n\n{{nachricht}}\n\nIt is for your information, no signature is required from you. Once all signatures are in, you will receive the final document by email.",
+    "Keine Dokumente mit diesem Status."
+        => "No documents with this status.",
+    "Parteien"
+        => "Parties",
+    "Stand"
+        => "Progress",
+    "Ablauf"
+        => "Workflow",
+    "Nächster Schritt:"
+        => "Next step:",
+    "von %s"
+        => "by %s",
+    "Wartet auf Ihre Unterschrift"
+        => "Waiting for your signature",
+    "Weitere Dokumente"
+        => "Other documents",
+    "erhalten am %s"
+        => "received on %s",
+    "Original-PDF"
+        => "Original PDF",
+    "Gelesen und einverstanden? Dann unterschreiben Sie hier."
+        => "Read it and agree? Then sign here.",
+    "Eigene Firma"
+        => "Own company",
+    "Für die Firma"
+        => "For the company",
+    "Erhält eine Kopie"
+        => "Receives a copy",
+    "Sie"
+        => "you",
+    "Text prüfen und sperren"
+        => "Check the text and lock it",
+    "Bereit zum Senden"
+        => "Ready to send",
+    "Wartet auf %s"
+        => "Waiting for %s",
+    "Wird abgeschlossen"
+        => "Being completed",
+    "Abgeschlossen am %s"
+        => "Completed on %s",
+    "Abgelehnt von %s"
+        => "Declined by %s",
 ];

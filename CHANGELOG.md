@@ -8,6 +8,17 @@ private history.
 
 ## [Unreleased]
 
+### Changed
+- **Documents page and portal documents redesigned.** Each party now
+  appears as a signature line (solid and green once signed, dashed while
+  open, with date). The admin list shows the type icon, the parties and
+  the next step ("Waiting for …", "Ready to send"); the detail page adds
+  a step bar (draft, locked, sent, completed), a next-step hint, the text
+  as a paper sheet and the log as a timeline. In the portal, documents
+  waiting for a signature come first and are highlighted; when reading,
+  the document is shown as a sheet and a sticky bar keeps "Sign now" in
+  reach on phones. New render test `tools/test_documents_render.php`.
+
 ### Added
 - **Documents: recipients "for information only".** When adding a
   recipient you choose "Signs" or "For information only". Information

@@ -285,6 +285,8 @@ enthaelt($html, 'data-tab="documents"', 'dokument: Reiter erscheint');
 enthaelt($html, 'Geheimhaltung Relaunch', 'dokument: Titel');
 enthaelt($html, 'doc=' . $dok, 'dokument: Lesen-Link');
 enthaelt_nicht($html, 'name="sign_document"', 'dokument: Modal erst nach dem Oeffnen');
+enthaelt($html, 'class="dok-parteien', 'dokument: Unterschriftenzeile');
+enthaelt($html, 'dok-karte is-offen', 'dokument: offenes Dokument hervorgehoben');
 
 $html = pruefe($db_pfad, ['token' => $TOK, 'doc' => (string) $dok], 'dokument offen', $SITZUNG);
 enthaelt($html, '<h2>Vereinbarung</h2>', 'dokument offen: Text gerendert');
@@ -298,6 +300,9 @@ enthaelt($html, 'name="pin"', 'dokument offen: PIN-Abfrage');
 enthaelt($html, 'file?type=document&amp;id=' . $dok, 'dokument offen: PDF als Link');
 enthaelt_nicht($html, '<iframe', 'dokument offen: kein iframe');
 enthaelt($html, 'signature_pad.js', 'dokument offen: Zeichen-Skript geladen');
+enthaelt($html, 'class="dok-blatt', 'dokument offen: Text als Papierblatt');
+enthaelt($html, 'class="dok-aktionsleiste"', 'dokument offen: Aktionsleiste zum Unterschreiben');
+enthaelt($html, 'data-ich=', 'dokument offen: eigene Partei markiert');
 
 $html = pruefe($db_pfad, ['token' => $TOK, 'doc' => (string) $dok], 'dokument englisch', $SITZUNG, 'en');
 enthaelt($html, 'Sign bindingly', 'dokument englisch: Knopf uebersetzt');

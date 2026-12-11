@@ -912,6 +912,7 @@ $active_proj_count = count(array_filter($projects, fn($p) => $p['status'] !== 'E
 $dokumente = dok_portal_liste($pdo, (int)$client['id']);
 $dok_offen = count(array_filter($dokumente, fn($d) => $d['status'] === 'sent' && ($d['signer_role'] ?? 'signer') === 'signer' && in_array($d['signer_status'], ['pending', 'viewed'], true)));
 $dok_auf   = (int)($_GET['doc'] ?? 0);
+$dok_parteien = dok_parteien($pdo, array_column($dokumente, 'id'));
 foreach ($dokumente as $_d) {
     if ((int)$_d['id'] === $dok_auf && $_d['signer_status'] === 'pending') {
         dok_als_angesehen($pdo, (int)$_d['signer_id'], (string)$client['name']);
@@ -1944,7 +1945,7 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
         <?php endif; ?>
       </div>
 
-      <?php foreach ($dokumente as $d):
+      <?php $_gruppe = null; foreach ($dokumente as $d):
         // Empfaenger "nur zur Kenntnis" sehen und laden, unterschreiben aber nicht.
         $_nur_info  = ($d['signer_role'] ?? 'signer') === 'cc';
         $_offen_d   = !$_nur_info && $d['status'] === 'sent' && in_array($d['signer_status'], ['pending', 'viewed'], true);
@@ -1952,70 +1953,77 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
         $_kann      = $_offen_d && !$_frist_um;
         $_auf       = $dok_auf === (int) $d['id'];
         $_pdf_url   = 'file?type=document&id=' . (int) $d['id'] . '&token=' . urlencode($token);
+        $_parteien  = $dok_parteien[(int) $d['id']] ?? [];
+        // Offenes zuerst (so sortiert dok_portal_liste) - mit Zwischenueberschrift,
+        // sobald es beides gibt.
+        $_diese_gruppe = $_offen_d ? 'offen' : 'rest';
+        if ($dok_offen > 0 && $_gruppe !== $_diese_gruppe):
+          $_gruppe = $_diese_gruppe; ?>
+        <h5 class="dok-gruppe"><?= $_diese_gruppe === 'offen' ? te('Wartet auf Ihre Unterschrift') : te('Weitere Dokumente') ?></h5>
+      <?php endif;
+        $_badge = $d['status'] === 'completed' ? ['var(--state-success-bg)', 'var(--state-success-fg)', t('Unterschrieben'), 'bi-patch-check']
+                : ($d['status'] === 'declined' ? ['var(--state-danger-bg)', 'var(--state-danger-fg)', t('Abgelehnt'), 'bi-x-octagon']
+                : ($_nur_info ? ['var(--surface-subtle)', 'var(--text-muted)', t('Zur Kenntnis'), 'bi-eye']
+                : ($d['signer_status'] === 'signed' ? ['var(--state-success-bg)', 'var(--state-success-fg)', t('Von Ihnen unterschrieben'), 'bi-check2']
+                : ['var(--state-warn-bg)', 'var(--state-warn-fg)', t('Bitte unterschreiben'), 'bi-pen'])));
       ?>
-      <div class="project-card" id="doc-<?= (int) $d['id'] ?>">
-        <div class="project-card-header" style="cursor:default;">
-          <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
-            <div style="min-width:0;">
-              <h4 class="fw-bold mb-1" style="font-family:'Poppins',sans-serif;font-size:18px;color:var(--text-strong);overflow-wrap:anywhere;">
-                <?= htmlspecialchars($d['title']) ?>
-              </h4>
-              <div class="text-muted small"><?= htmlspecialchars($d['doc_number']) ?>
-                <?php if (!empty($d['sent_at'])): ?> · <?= date('d.m.Y', strtotime($d['sent_at'])) ?><?php endif; ?></div>
+      <article class="dok-karte<?= $_offen_d ? ' is-offen' : '' ?>" id="doc-<?= (int) $d['id'] ?>">
+        <div class="dok-karte-kopf">
+          <span class="dok-art" aria-hidden="true"><i class="bi <?= dok_art_icon((string) $d['kind']) ?>"></i></span>
+          <div class="flex-grow-1" style="min-width:0;">
+            <h4 class="dok-karte-titel"><?= htmlspecialchars($d['title']) ?></h4>
+            <div class="dok-karte-meta">
+              <?= htmlspecialchars($d['doc_number']) ?><?php if (!empty($d['sent_at'])): ?>, <?= te('erhalten am %s', date('d.m.Y', strtotime($d['sent_at']))) ?><?php endif; ?>
             </div>
-            <?php
-              $_badge = $d['status'] === 'completed' ? ['var(--state-success-bg)', 'var(--state-success-fg)', t('Unterschrieben')]
-                      : ($d['status'] === 'declined' ? ['var(--state-danger-bg)', 'var(--state-danger-fg)', t('Abgelehnt')]
-                      : ($_nur_info ? ['var(--surface-subtle)', 'var(--text-muted)', t('Zur Kenntnis')]
-                      : ($d['signer_status'] === 'signed' ? ['var(--state-success-bg)', 'var(--state-success-fg)', t('Von Ihnen unterschrieben')]
-                      : ['var(--state-warn-bg)', 'var(--state-warn-fg)', t('Bitte unterschreiben')])));
-            ?>
-            <span class="badge rounded-pill px-3 py-1" style="background:<?= $_badge[0] ?>;color:<?= $_badge[1] ?>;"><?= htmlspecialchars($_badge[2]) ?></span>
           </div>
+          <span class="badge rounded-pill px-3 py-2 flex-shrink-0" style="background:<?= $_badge[0] ?>;color:<?= $_badge[1] ?>;"><i class="bi <?= $_badge[3] ?> me-1" aria-hidden="true"></i><?= htmlspecialchars($_badge[2]) ?></span>
         </div>
-        <div style="padding:18px 24px 22px;">
+        <div class="dok-karte-body">
           <?php if (trim((string) $d['message']) !== ''): ?>
-            <p class="small mb-3" style="white-space:pre-wrap;"><?= htmlspecialchars($d['message']) ?></p>
+            <p class="dok-nachricht"><?= htmlspecialchars($d['message']) ?></p>
           <?php endif; ?>
           <?php if (!empty($d['expires_at']) && $_offen_d): ?>
-            <div class="section-label mb-2"><i class="bi bi-calendar-event me-1"></i>
+            <div class="small fw-semibold mb-3" style="color:<?= $_frist_um ? 'var(--state-danger-fg)' : 'var(--state-warn-fg)' ?>;"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>
               <?= $_frist_um ? te('Frist abgelaufen am') : te('Bitte unterschreiben bis') ?> <?= date('d.m.Y', strtotime($d['expires_at'])) ?></div>
           <?php endif; ?>
 
           <?php if ($_auf && $d['source'] === 'editor' && !empty($d['content_snapshot'])): ?>
-            <div class="doc-scroll mb-3"><div class="doc-content"><?= doc_markup_html((string) $d['content_snapshot']) ?></div></div>
-          <?php elseif ($_auf): ?>
-            <p class="small text-muted mb-2"><?= te('Dieses Dokument liegt als PDF vor. Bitte öffnen und vollständig lesen, bevor Sie unterschreiben.') ?></p>
+            <div class="dok-blatt my-3">
+              <div class="dok-blatt-kopf"><span><?= htmlspecialchars($d['doc_number']) ?></span><span><?= htmlspecialchars(setting('company_name', COMPANY_NAME)) ?></span></div>
+              <div class="doc-content"><?= doc_markup_html((string) $d['content_snapshot']) ?></div>
+              <div class="mt-4 pt-3"><?= dok_parteien_html($_parteien, (int) $d['signer_id']) ?></div>
+            </div>
+          <?php else: ?>
+            <?php if ($_auf): ?>
+              <p class="small text-muted mb-3"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i><?= te('Dieses Dokument liegt als PDF vor. Bitte öffnen und vollständig lesen, bevor Sie unterschreiben.') ?></p>
+            <?php endif; ?>
+            <div class="mb-3"><?= dok_parteien_html($_parteien, (int) $d['signer_id']) ?></div>
           <?php endif; ?>
 
+          <?php if (!($_auf && $_kann)): ?>
           <div class="d-flex flex-wrap gap-2">
-            <?php if (!$_auf && $_kann): ?>
-              <a href="portal?token=<?= urlencode($token) ?>&amp;doc=<?= (int) $d['id'] ?>#documents" class="btn-approve text-decoration-none">
+            <?php if ($_kann): ?>
+              <a href="portal?token=<?= urlencode($token) ?>&amp;doc=<?= (int) $d['id'] ?>#doc-<?= (int) $d['id'] ?>" class="btn-approve text-decoration-none">
                 <i class="bi bi-book me-1"></i><?= te('Lesen & unterschreiben') ?>
               </a>
             <?php elseif (!$_auf && $d['source'] === 'editor'): ?>
-              <a href="portal?token=<?= urlencode($token) ?>&amp;doc=<?= (int) $d['id'] ?>#documents" class="btn btn-sm btn-outline-secondary fw-bold">
+              <a href="portal?token=<?= urlencode($token) ?>&amp;doc=<?= (int) $d['id'] ?>#doc-<?= (int) $d['id'] ?>" class="btn btn-sm btn-outline-secondary fw-bold">
                 <i class="bi bi-book me-1"></i><?= te('Lesen') ?>
               </a>
             <?php endif; ?>
-            <a href="<?= htmlspecialchars($_pdf_url) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary fw-bold">
-              <i class="bi bi-file-earmark-pdf me-1"></i><?= te('PDF öffnen / herunterladen') ?>
-            </a>
             <?php if ($d['status'] === 'completed'): ?>
-              <a href="file?type=document_final&amp;id=<?= (int) $d['id'] ?>&amp;token=<?= urlencode($token) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-bold">
-                <i class="bi bi-patch-check me-1"></i><?= $d['source'] === 'upload' ? te('Signaturprotokoll') : te('Unterschriebenes PDF') ?>
+              <a href="file?type=document_final&amp;id=<?= (int) $d['id'] ?>&amp;token=<?= urlencode($token) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-success fw-bold">
+                <i class="bi bi-download me-1"></i><?= $d['source'] === 'upload' ? te('Signaturprotokoll') : te('Unterschriebenes PDF') ?>
               </a>
             <?php endif; ?>
-            <?php if ($_auf && $_kann): ?>
-              <button type="button" class="btn-approve sig-btn" data-bs-toggle="modal" data-bs-target="#signDoc<?= (int) $d['id'] ?>">
-                <i class="bi bi-pen me-1"></i><?= te('Jetzt unterschreiben') ?>
-              </button>
-              <button type="button" class="btn btn-sm btn-outline-secondary sig-btn"
-                      onclick="document.getElementById('dr_<?= (int) $d['id'] ?>').classList.toggle('d-none')">
-                <i class="bi bi-x-lg me-1"></i><?= te('Ablehnen') ?>
-              </button>
+            <a href="<?= htmlspecialchars($_pdf_url) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary fw-bold">
+              <i class="bi bi-file-earmark-pdf me-1"></i><?= $d['status'] === 'completed' ? te('Original-PDF') : te('PDF öffnen / herunterladen') ?>
+            </a>
+            <?php if ($_auf): ?>
+              <a href="portal?token=<?= urlencode($token) ?>#documents" class="btn btn-sm btn-link text-muted"><?= te('Schließen') ?></a>
             <?php endif; ?>
           </div>
+          <?php endif; ?>
           <?php if ($_offen_d && $_frist_um): ?>
             <div class="small text-muted mt-2"><i class="bi bi-info-circle me-1"></i><?= te('Die Frist ist abgelaufen – bitte melden Sie sich bei uns.') ?></div>
           <?php endif; ?>
@@ -2042,6 +2050,20 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
             <button type="submit" class="btn btn-sm btn-outline-danger fw-bold sig-btn"
                     onclick="return confirm(<?= htmlspecialchars(tjs('Dokument wirklich ablehnen?'), ENT_QUOTES) ?>)"><?= te('Dokument ablehnen') ?></button>
           </form>
+
+          <div class="dok-aktionsleiste">
+            <span class="dok-aktion-text"><?= te('Gelesen und einverstanden? Dann unterschreiben Sie hier.') ?></span>
+            <a href="<?= htmlspecialchars($_pdf_url) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary sig-btn" title="<?= te('PDF öffnen / herunterladen') ?>" aria-label="<?= te('PDF öffnen / herunterladen') ?>">
+              <i class="bi bi-file-earmark-pdf"></i>
+            </a>
+            <button type="button" class="btn btn-sm btn-outline-secondary sig-btn"
+                    onclick="var f=document.getElementById('dr_<?= (int) $d['id'] ?>');f.classList.toggle('d-none');if(!f.classList.contains('d-none'))f.querySelector('textarea').focus();">
+              <?= te('Ablehnen') ?>
+            </button>
+            <button type="button" class="btn-approve sig-btn" data-bs-toggle="modal" data-bs-target="#signDoc<?= (int) $d['id'] ?>">
+              <i class="bi bi-pen me-1"></i><?= te('Jetzt unterschreiben') ?>
+            </button>
+          </div>
 
           <!-- Unterschrift -->
           <div class="modal fade sig-modal" id="signDoc<?= (int) $d['id'] ?>" tabindex="-1" aria-labelledby="signDocT<?= (int) $d['id'] ?>" aria-hidden="true">
@@ -2089,7 +2111,7 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
           </div>
           <?php endif; ?>
         </div>
-      </div>
+      </article>
       <?php endforeach; ?>
     </div>
     <?php endif; ?>
@@ -2627,8 +2649,12 @@ document.querySelectorAll('.portal-pill').forEach(btn => {
 (function() {
     const hash = location.hash.replace('#','');
     if (hash) {
-        const btn = document.querySelector('.portal-pill[data-tab="'+hash+'"]');
+        // #doc-12 gehoert zum Reiter "Dokumente": Reiter oeffnen, dann zur Karte.
+        const tab = hash.indexOf('doc-') === 0 ? 'documents' : hash;
+        const btn = document.querySelector('.portal-pill[data-tab="'+tab+'"]');
         if (btn) btn.click();
+        const ziel = tab !== hash ? document.getElementById(hash) : null;
+        if (ziel) requestAnimationFrame(() => ziel.scrollIntoView({block: 'start'}));
     }
 })();
 

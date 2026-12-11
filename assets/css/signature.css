@@ -76,6 +76,7 @@
   line-height: 1.65;
   color: var(--text-body);
   overflow-wrap: anywhere;
+  hyphens: auto;            /* lange deutsche Woerter auf dem Handy trennen */
   max-width: 820px;
 }
 .doc-content h2 { font-size: 1.45rem; font-weight: 700; margin: 0 0 1rem; }
@@ -107,3 +108,337 @@
   min-height: 420px;
 }
 .doc-toolbar .btn { min-width: 36px; }
+
+/* ══ Dokumente: gemeinsame Bausteine fuer Panel und Portal ══════════════ */
+
+/* Art des Dokuments als Symbol */
+.dok-art {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: var(--surface-accent);
+  color: var(--color-primary);
+  font-size: 20px;
+}
+.dok-art-sm { width: 34px; height: 34px; font-size: 16px; border-radius: var(--radius-md); }
+
+/* Unterschriftenzeile: jede Partei wie unten auf einem Vertrag - eine
+   Linie, darunter der Name. Unterschrieben wird die Linie durchgezogen
+   und gruen, offen bleibt sie gestrichelt. */
+.dok-parteien {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+}
+.dok-partei {
+  flex: 1 1 150px;
+  max-width: 240px;
+  min-width: 0;
+}
+.dok-partei-linie {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 26px;
+  padding-bottom: 3px;
+  border-bottom: 2px dashed var(--border-strong);
+  color: var(--text-faint);
+  font-size: 13px;
+  line-height: 1.2;
+}
+.dok-partei-linie .bi { font-size: 15px; }
+.dok-partei-name {
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dok-partei-rolle { font-size: 12px; color: var(--text-muted); }
+
+.dok-partei.is-signed .dok-partei-linie {
+  border-bottom-style: solid;
+  border-bottom-color: var(--accent-success);
+  color: var(--state-success-fg);
+  font-weight: 600;
+}
+.dok-partei.is-viewed .dok-partei-linie { color: var(--state-info-fg); }
+.dok-partei.is-declined .dok-partei-linie {
+  border-bottom-style: solid;
+  border-bottom-color: var(--accent-danger);
+  color: var(--state-danger-fg);
+  font-weight: 600;
+}
+.dok-partei.is-cc .dok-partei-linie {
+  border-bottom: 1px dotted var(--border-strong);
+}
+.dok-partei.is-me .dok-partei-name::after {
+  content: attr(data-ich);
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.dok-parteien-kompakt { gap: 6px 14px; }
+.dok-parteien-kompakt .dok-partei { flex: 0 1 130px; }
+.dok-parteien-kompakt .dok-partei-linie { min-height: 20px; font-size: 12px; }
+.dok-parteien-kompakt .dok-partei-name { font-size: 12px; font-weight: 500; margin-top: 3px; }
+
+/* Schrittleiste Entwurf -> Gesperrt -> Gesendet -> Abgeschlossen */
+.dok-schritte {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: schritt;
+}
+.dok-schritte li {
+  flex: 1 1 0;
+  position: relative;
+  padding-top: 34px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+  counter-increment: schritt;
+}
+.dok-schritte li::before {
+  content: counter(schritt);
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  background: var(--surface-card);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+}
+.dok-schritte li + li::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  right: 50%;
+  width: 100%;
+  border-top: 2px solid var(--border-subtle);
+}
+.dok-schritte li.is-done { color: var(--text-body); }
+.dok-schritte li.is-done::before {
+  content: '\2713';
+  border-color: var(--accent-success);
+  background: var(--accent-success);
+  color: var(--text-invert);
+}
+.dok-schritte li.is-done + li::after,
+.dok-schritte li.is-done + li.is-done::after { border-top-color: var(--accent-success); }
+.dok-schritte li.is-current { color: var(--text-strong); font-weight: 700; }
+.dok-schritte li.is-current::before {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  box-shadow: 0 0 0 4px var(--ring-primary);
+}
+.dok-schritte li.is-failed::before {
+  content: '\00d7';
+  border-color: var(--accent-danger);
+  background: var(--accent-danger);
+  color: var(--text-invert);
+  font-size: 16px;
+}
+.dok-schritte li.is-failed { color: var(--state-danger-fg); font-weight: 700; }
+
+/* Naechster Schritt */
+.dok-weiter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-accent);
+  color: var(--text-body);
+  font-size: 14px;
+}
+.dok-weiter > .bi { color: var(--color-primary); font-size: 20px; }
+
+/* Papierblatt fuer den Dokumenttext */
+.dok-blatt {
+  position: relative;
+  max-width: 780px;
+  margin: 0 auto 10px;
+  padding: 44px 52px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-base);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px var(--overlay-dark-05),
+              6px 6px 0 -1px var(--surface-sunken),
+              6px 6px 0 0 var(--border-subtle);
+}
+.dok-blatt .doc-content { max-width: none; }
+.dok-blatt-kopf {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 28px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.dok-blatt-scroll { max-height: 70vh; overflow-y: auto; padding: 6px 14px 16px 6px; }
+@media (max-width: 575.98px) {
+  .dok-blatt { padding: 22px 18px; box-shadow: 0 1px 2px var(--overlay-dark-05); }
+  .dok-blatt-scroll { max-height: none; padding: 0; }
+}
+
+/* Protokoll als Zeitleiste */
+.dok-zeit { list-style: none; margin: 0; padding: 0; }
+.dok-zeit li {
+  position: relative;
+  padding: 0 0 16px 40px;
+  font-size: 13px;
+}
+.dok-zeit li::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 28px;
+  bottom: 0;
+  border-left: 2px solid var(--border-subtle);
+}
+.dok-zeit li:last-child { padding-bottom: 0; }
+.dok-zeit li:last-child::before { display: none; }
+.dok-zeit-icon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.dok-zeit-icon.t-success { background: var(--state-success-bg); color: var(--state-success-fg); }
+.dok-zeit-icon.t-danger  { background: var(--state-danger-bg);  color: var(--state-danger-fg); }
+.dok-zeit-icon.t-info    { background: var(--state-info-bg);    color: var(--state-info-fg); }
+.dok-zeit-icon.t-primary { background: var(--surface-accent);   color: var(--color-primary); }
+.dok-zeit-meta { color: var(--text-muted); font-size: 12px; }
+
+/* Portal: Dokumentkarte */
+.dok-karte {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-portal-card);
+  margin-bottom: 16px;
+  scroll-margin-top: 16px;
+}
+.dok-karte.is-offen { border-left: 4px solid var(--accent-warning); }
+.dok-karte-kopf {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 22px 0;
+}
+.dok-karte-body { padding: 16px 22px 20px; }
+.dok-karte-titel {
+  font-family: 'Poppins', sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-strong);
+  margin: 0 0 2px;
+  overflow-wrap: anywhere;
+}
+.dok-karte-meta { font-size: 13px; color: var(--text-muted); }
+.dok-nachricht {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--border-strong);
+  background: var(--surface-subtle);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.dok-gruppe {
+  margin: 26px 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.dok-gruppe:first-child { margin-top: 0; }
+
+/* Aktionsleiste beim Lesen: bleibt am unteren Rand, bis man unterschreibt. */
+.dok-aktionsleiste {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 18px -22px -20px;
+  padding: 12px 22px calc(12px + env(safe-area-inset-bottom));
+  background: var(--surface-card);
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+}
+.dok-aktionsleiste .dok-aktion-text { flex: 1 1 200px; font-size: 13px; color: var(--text-muted); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dok-schritte li.is-current::before { transition: box-shadow .2s; }
+}
+
+/* Panel: Partei in der Seitenspalte */
+.dok-signer {
+  padding: 12px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.dok-signer:first-of-type { border-top: 0; padding-top: 0; }
+.dok-signer-avatar {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface-avatar);
+  color: var(--text-heading);
+  font-size: 13px;
+  font-weight: 700;
+}
+.dok-signer-sig {
+  margin: 8px 0 0 40px;
+  padding: 6px 10px 4px;
+  border-bottom: 1px solid var(--border-static);
+  background: var(--surface-static);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.dok-signer-sig img { display: block; max-width: 100%; max-height: 70px; }
+.dok-signer > .small,
+.dok-signer > form { margin-left: 40px; }
+
+/* Schmale Bildschirme: Badge unter den Titel, zwei Parteien je Zeile,
+   Unterschreiben-Knopf ueber die volle Restbreite. */
+.dok-karte-kopf { flex-wrap: wrap; }
+.dok-karte-kopf > .flex-grow-1 { flex: 1 1 220px; }
+@media (max-width: 575.98px) {
+  .dok-karte-kopf { padding: 16px 16px 0; gap: 12px; }
+  .dok-karte-kopf > .badge { margin-left: 56px; }
+  .dok-karte-body { padding: 14px 16px 18px; }
+  .dok-aktionsleiste { margin: 16px -16px -18px; padding-left: 16px; padding-right: 16px; }
+  .dok-aktionsleiste .btn-approve { flex: 1 1 auto; justify-content: center; }
+  .dok-parteien { gap: 12px 14px; }
+  .dok-partei { flex: 1 1 100px; }
+}

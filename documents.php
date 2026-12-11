@@ -223,23 +223,14 @@ if ($doc !== null) {
     $titel_seite = $doc['doc_number'];
 } else {
     $filter = (string) ($_GET['status'] ?? 'all');
-    $sql = "SELECT d.*,
-                   (SELECT COUNT(*) FROM document_signers s WHERE s.document_id = d.id AND s.role = 'signer') AS anz,
-                   (SELECT COUNT(*) FROM document_signers s WHERE s.document_id = d.id AND s.role = 'signer' AND s.status = 'signed') AS fertig
+    $sql = "SELECT d.*
               FROM documents d
              WHERE d.deleted_at IS NULL AND (? = 'all' OR d.status = ?)
              ORDER BY d.created_at DESC, d.id DESC";
     $st = $pdo->prepare($sql);
     $st->execute([$filter, $filter]);
     $liste = $st->fetchAll(PDO::FETCH_ASSOC);
-    $empf = [];
-    if ($liste) {
-        $ids = array_column($liste, 'id');
-        $ph = implode(',', array_fill(0, count($ids), '?'));
-        $e = $pdo->prepare("SELECT document_id, name FROM document_signers WHERE party = 'contact' AND document_id IN ($ph) ORDER BY sort_order");
-        $e->execute($ids);
-        foreach ($e->fetchAll(PDO::FETCH_ASSOC) as $z) $empf[(int) $z['document_id']][] = $z['name'];
-    }
+    $parteien = dok_parteien($pdo, array_column($liste, 'id'));
     $zahlen = $pdo->query("SELECT status, COUNT(*) AS n FROM documents WHERE deleted_at IS NULL GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
     $titel_seite = t('Dokumente & Verträge');
 }
@@ -285,34 +276,45 @@ require 'includes/layout_start.php';
     <?php if (empty($liste)): ?>
       <div class="text-center py-5 text-muted">
         <i class="bi bi-pen" style="font-size:3rem;"></i>
-        <h5 class="mt-3 fw-bold"><?= te('Noch keine Dokumente vorhanden.') ?></h5>
-        <p class="small"><?= te('Legen Sie eine NDA, einen Vertrag oder eine AVV an und lassen Sie sie im Kundenportal unterschreiben.') ?></p>
+        <h5 class="mt-3 fw-bold"><?= $filter === 'all' ? te('Noch keine Dokumente vorhanden.') : te('Keine Dokumente mit diesem Status.') ?></h5>
+        <p class="small<?= $filter === 'all' ? '' : ' d-none' ?>"><?= te('Legen Sie eine NDA, einen Vertrag oder eine AVV an und lassen Sie sie im Kundenportal unterschreiben.') ?></p>
+        <?php if ($filter === 'all'): ?>
+          <button class="btn btn-primary btn-sm fw-bold px-3" data-bs-toggle="modal" data-bs-target="#newDocModal"><i class="bi bi-plus-lg me-1"></i><?= te('Neues Dokument') ?></button>
+        <?php else: ?>
+          <a href="documents" class="btn btn-outline-secondary btn-sm"><?= te('Alle Dokumente') ?></a>
+        <?php endif; ?>
       </div>
     <?php else: ?>
     <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
-        <thead class="bg-subtle small text-uppercase text-muted fw-bold">
+      <table class="table table-hover align-middle mb-0 dok-tabelle">
+        <thead class="bg-subtle small text-muted fw-bold">
           <tr>
-            <th class="py-3 ps-3"><?= te('Nr.') ?></th>
-            <th class="py-3"><?= te('Titel') ?></th>
-            <th class="py-3"><?= te('Empfänger') ?></th>
-            <th class="py-3"><?= te('Status') ?></th>
-            <th class="py-3"><?= te('Unterschriften') ?></th>
-            <th class="py-3"><?= te('Angelegt') ?></th>
+            <th class="py-3 ps-3"><?= te('Dokument') ?></th>
+            <th class="py-3"><?= te('Parteien') ?></th>
+            <th class="py-3"><?= te('Stand') ?></th>
+            <th class="py-3 pe-3 text-end"><?= te('Angelegt') ?></th>
           </tr>
         </thead>
         <tbody>
-        <?php foreach ($liste as $d): ?>
+        <?php foreach ($liste as $d):
+            $_p = $parteien[(int) $d['id']] ?? [];
+            [$_ni, $_nt] = dok_naechster_schritt($d, $_p); ?>
           <tr style="cursor:pointer;" onclick="location.href='documents?id=<?= (int) $d['id'] ?>'">
-            <td class="ps-3 fw-bold text-nowrap"><a href="documents?id=<?= (int) $d['id'] ?>"><?= htmlspecialchars($d['doc_number']) ?></a></td>
-            <td>
-              <?= htmlspecialchars($d['title']) ?>
-              <div class="text-muted small"><?= htmlspecialchars($arten[$d['kind']] ?? $d['kind']) ?><?= $d['source'] === 'upload' ? ' · PDF' : '' ?></div>
+            <td class="ps-3 py-3" style="min-width:240px;">
+              <div class="d-flex align-items-center gap-3">
+                <span class="dok-art dok-art-sm" title="<?= htmlspecialchars($arten[$d['kind']] ?? $d['kind']) ?>"><i class="bi <?= dok_art_icon($d['kind']) ?>" aria-hidden="true"></i></span>
+                <div style="min-width:0;">
+                  <a href="documents?id=<?= (int) $d['id'] ?>" class="fw-bold text-decoration-none" style="color:var(--text-strong);overflow-wrap:anywhere;"><?= htmlspecialchars($d['title']) ?></a>
+                  <div class="text-muted small"><?= htmlspecialchars($d['doc_number']) ?>, <?= htmlspecialchars($arten[$d['kind']] ?? $d['kind']) ?><?= $d['source'] === 'upload' ? ', PDF' : '' ?></div>
+                </div>
+              </div>
             </td>
-            <td class="small"><?= htmlspecialchars(implode(', ', $empf[(int) $d['id']] ?? [])) ?: '—' ?></td>
-            <td><span class="badge <?= htmlspecialchars(dok_status_klasse($d['status'])) ?>"><?= htmlspecialchars(dok_status_label($d['status'])) ?></span></td>
-            <td class="small"><?= (int) $d['fertig'] ?> / <?= (int) $d['anz'] ?></td>
-            <td class="small text-muted text-nowrap"><?= date('d.m.Y', strtotime($d['created_at'])) ?></td>
+            <td style="min-width:220px;"><?= $_p ? dok_parteien_html($_p, null, true) : '<span class="text-muted small">' . te('Noch keine Empfänger.') . '</span>' ?></td>
+            <td style="min-width:190px;">
+              <span class="badge <?= htmlspecialchars(dok_status_klasse($d['status'])) ?>"><?= htmlspecialchars(dok_status_label($d['status'])) ?></span>
+              <div class="small text-muted mt-1"><i class="bi <?= $_ni ?> me-1" aria-hidden="true"></i><?= htmlspecialchars($_nt) ?></div>
+            </td>
+            <td class="small text-muted text-nowrap text-end pe-3"><?= date('d.m.Y', strtotime($d['created_at'])) ?></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
@@ -347,16 +349,21 @@ require 'includes/layout_start.php';
 
   <div class="bg-surface rounded-3 shadow-sm border p-3 p-md-4 mb-4">
     <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
-      <div style="min-width:0;">
-        <div class="text-muted small fw-bold"><?= htmlspecialchars($doc['doc_number']) ?> · <?= htmlspecialchars($arten[$doc['kind']] ?? $doc['kind']) ?><?= $doc['source'] === 'upload' ? ' · ' . te('PDF-Upload') : '' ?></div>
-        <h3 class="fw-bold mb-1" style="overflow-wrap:anywhere;"><?= htmlspecialchars($doc['title']) ?></h3>
-        <span class="badge <?= htmlspecialchars(dok_status_klasse($st_doc)) ?>"><?= htmlspecialchars(dok_status_label($st_doc)) ?></span>
-        <?php if (!empty($doc['parent_id'])): ?>
-          <a class="small ms-2" href="documents?id=<?= (int) $doc['parent_id'] ?>"><?= te('Vorgängerversion') ?></a>
-        <?php endif; ?>
-        <?php if (!empty($doc['base_sha256'])): ?>
-          <div class="sig-hash mt-2" title="<?= te('SHA-256 des Dokuments') ?>">SHA-256: <?= htmlspecialchars($doc['base_sha256']) ?></div>
-        <?php endif; ?>
+      <div class="d-flex gap-3 align-items-start" style="min-width:0;">
+        <span class="dok-art" title="<?= htmlspecialchars($arten[$doc['kind']] ?? $doc['kind']) ?>"><i class="bi <?= dok_art_icon($doc['kind']) ?>" aria-hidden="true"></i></span>
+        <div style="min-width:0;">
+          <h3 class="fw-bold mb-1" style="overflow-wrap:anywhere;font-size:1.45rem;"><?= htmlspecialchars($doc['title']) ?></h3>
+          <div class="text-muted small">
+            <?= htmlspecialchars($doc['doc_number']) ?>, <?= htmlspecialchars($arten[$doc['kind']] ?? $doc['kind']) ?><?= $doc['source'] === 'upload' ? ', ' . te('PDF-Upload') : '' ?>
+            <span class="badge <?= htmlspecialchars(dok_status_klasse($st_doc)) ?> ms-1"><?= htmlspecialchars(dok_status_label($st_doc)) ?></span>
+            <?php if (!empty($doc['parent_id'])): ?>
+              <a class="ms-2" href="documents?id=<?= (int) $doc['parent_id'] ?>"><i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i><?= te('Vorgängerversion') ?></a>
+            <?php endif; ?>
+          </div>
+          <?php if (!empty($doc['base_sha256'])): ?>
+            <div class="sig-hash mt-2" title="<?= te('SHA-256 des Dokuments') ?>">SHA-256: <?= htmlspecialchars($doc['base_sha256']) ?></div>
+          <?php endif; ?>
+        </div>
       </div>
       <div class="d-flex flex-wrap gap-2">
         <?php if ($pdf_da): ?>
@@ -400,6 +407,23 @@ require 'includes/layout_start.php';
         <?php endif; ?>
       </div>
     </div>
+    <?php
+      $_reihe = ['draft' => t('Entwurf'), 'locked' => t('Gesperrt'), 'sent' => t('Gesendet'), 'completed' => t('Abgeschlossen')];
+      $_pos = array_search($st_doc === 'declined' ? 'completed' : $st_doc, array_keys($_reihe), true);
+      if ($st_doc === 'declined') $_reihe['completed'] = t('Abgelehnt');
+      [$_ni, $_nt] = dok_naechster_schritt($doc, $signers);
+    ?>
+    <ol class="dok-schritte mt-4" aria-label="<?= te('Ablauf') ?>">
+      <?php $_i = 0; foreach ($_reihe as $_k => $_l):
+        $_cls = $_i < $_pos || $st_doc === 'completed' ? 'is-done'
+              : ($_i === $_pos ? ($st_doc === 'declined' ? 'is-failed' : 'is-current') : '');
+        $_i++; ?>
+        <li class="<?= $_cls ?>"<?= str_contains($_cls, 'current') ? ' aria-current="step"' : '' ?>><?= htmlspecialchars($_l) ?></li>
+      <?php endforeach; ?>
+    </ol>
+    <?php if ($_nt !== '' && !in_array($st_doc, ['completed', 'declined'], true)): ?>
+      <div class="dok-weiter mt-3"><i class="bi <?= $_ni ?>" aria-hidden="true"></i><span><strong><?= te('Nächster Schritt:') ?></strong> <?= htmlspecialchars($_nt) ?></span></div>
+    <?php endif; ?>
     <?php if ($st_doc === 'locked' && $admin_signer && $admin_signer['status'] !== 'signed'): ?>
       <div class="alert alert-info small mt-3 mb-0">
         <i class="bi bi-info-circle me-1"></i>
@@ -505,8 +529,14 @@ require 'includes/layout_start.php';
 
     <?php if ($doc['source'] === 'editor'): ?>
       <div class="bg-surface rounded-3 shadow-sm border p-3 p-md-4 mb-4">
-        <h6 class="fw-bold mb-3"><i class="bi bi-eye me-1"></i><?= $ist_entwurf ? te('Vorschau') : te('Inhalt (gesperrt)') ?></h6>
-        <div class="doc-scroll"><div class="doc-content"><?= $vorschau ?></div></div>
+        <h6 class="fw-bold mb-3"><i class="bi <?= $ist_entwurf ? 'bi-eye' : 'bi-lock' ?> me-1"></i><?= $ist_entwurf ? te('Vorschau') : te('Inhalt (gesperrt)') ?></h6>
+        <div class="dok-blatt-scroll">
+          <div class="dok-blatt">
+            <div class="dok-blatt-kopf"><span><?= htmlspecialchars($doc['doc_number']) ?></span><span><?= htmlspecialchars(setting('company_name', defined('COMPANY_NAME') ? COMPANY_NAME : '')) ?></span></div>
+            <div class="doc-content"><?= $vorschau ?></div>
+            <div class="mt-4 pt-3"><?= dok_parteien_html($signers) ?></div>
+          </div>
+        </div>
       </div>
     <?php elseif (!$ist_entwurf && $pdf_da): ?>
       <div class="bg-surface rounded-3 shadow-sm border p-3 p-md-4 mb-4">
@@ -525,15 +555,20 @@ require 'includes/layout_start.php';
           <span class="badge bg-danger"><i class="bi bi-shield-exclamation me-1"></i><?= te('Protokoll beschädigt ab Eintrag #%d', (int) $kette['fehler_bei']) ?></span>
         <?php endif; ?>
       </div>
-      <ul class="list-unstyled small mb-0">
-        <?php foreach (array_reverse($events) as $e): ?>
-          <li class="py-2 border-bottom">
+      <?php $_zi = ['created' => ['bi-plus-lg', 't-primary'], 'edited' => ['bi-pencil', ''], 'locked' => ['bi-lock', 't-info'],
+                    'unlocked' => ['bi-unlock', ''], 'sent' => ['bi-send', 't-primary'], 'viewed' => ['bi-eye', 't-info'],
+                    'signed' => ['bi-pen', 't-success'], 'declined' => ['bi-x-lg', 't-danger'], 'completed' => ['bi-patch-check', 't-success'],
+                    'mail' => ['bi-envelope', ''], 'deleted' => ['bi-trash3', 't-danger'], 'signer_added' => ['bi-person-plus', ''],
+                    'signer_removed' => ['bi-person-dash', '']]; ?>
+      <ul class="dok-zeit">
+        <?php foreach (array_reverse($events) as $e): [$_ic, $_ton] = $_zi[$e['event']] ?? ['bi-dot', '']; ?>
+          <li>
+            <span class="dok-zeit-icon <?= $_ton ?>"><i class="bi <?= $_ic ?>" aria-hidden="true"></i></span>
             <div class="d-flex justify-content-between flex-wrap gap-2">
-              <span><strong><?= htmlspecialchars(dok_ereignis_label($e['event'])) ?></strong>
-                <?php if ($e['actor'] !== ''): ?>· <?= htmlspecialchars($e['actor']) ?><?php endif; ?></span>
-              <span class="text-muted text-nowrap"><?= date('d.m.Y H:i:s', strtotime($e['created_at'])) ?><?= !empty($e['ip']) ? ' · ' . htmlspecialchars($e['ip']) : '' ?></span>
+              <span><strong><?= htmlspecialchars(dok_ereignis_label($e['event'])) ?></strong><?php if ($e['actor'] !== ''): ?> <span class="text-muted"><?= te('von %s', $e['actor']) ?></span><?php endif; ?></span>
+              <span class="dok-zeit-meta text-nowrap"><?= date('d.m.Y H:i:s', strtotime($e['created_at'])) ?><?= !empty($e['ip']) ? ', ' . htmlspecialchars($e['ip']) : '' ?></span>
             </div>
-            <?php if (trim((string) $e['detail']) !== ''): ?><div class="text-muted" style="overflow-wrap:anywhere;"><?= htmlspecialchars($e['detail']) ?></div><?php endif; ?>
+            <?php if (trim((string) $e['detail']) !== ''): ?><div class="dok-zeit-meta" style="overflow-wrap:anywhere;"><?= htmlspecialchars($e['detail']) ?></div><?php endif; ?>
           </li>
         <?php endforeach; ?>
       </ul>
@@ -559,17 +594,19 @@ require 'includes/layout_start.php';
 
       <!-- Parteien -->
       <div class="bg-surface rounded-3 shadow-sm border p-3 mb-4">
-        <h6 class="fw-bold"><i class="bi bi-people me-1"></i><?= te('Unterzeichner') ?></h6>
+        <h6 class="fw-bold mb-3"><i class="bi bi-people me-1"></i><?= te('Parteien') ?></h6>
         <?php if (!$signers): ?><p class="small text-muted mb-2"><?= te('Noch keine Empfänger.') ?></p><?php endif; ?>
         <?php foreach ($signers as $s): ?>
-          <div class="border rounded-3 p-2 mb-2">
+          <div class="dok-signer">
             <div class="d-flex justify-content-between gap-2">
-              <div style="min-width:0;">
+              <div class="d-flex gap-2" style="min-width:0;">
+                <span class="dok-signer-avatar" aria-hidden="true"><?php if ($s['party'] === 'admin'): ?><i class="bi bi-building"></i><?php else: ?><?= htmlspecialchars(mb_strtoupper(mb_substr((string) $s['name'], 0, 1))) ?><?php endif; ?></span>
+                <div style="min-width:0;">
                 <div class="fw-bold small" style="overflow-wrap:anywhere;">
-                  <?php if ($s['party'] === 'admin'): ?><i class="bi bi-building me-1"></i><?php endif; ?>
                   <?= htmlspecialchars($s['party'] === 'admin' ? ($s['typed_name'] ?: $s['name']) : $s['name']) ?>
                 </div>
-                <div class="text-muted small"><?= $s['party'] === 'admin' ? te('Für die eigene Firma') : htmlspecialchars((string) $s['email']) ?></div>
+                <div class="text-muted small" style="overflow-wrap:anywhere;"><?= $s['party'] === 'admin' ? te('Für die eigene Firma') : htmlspecialchars((string) $s['email']) ?></div>
+                </div>
               </div>
               <?php if ($s['role'] === 'cc'): ?>
                 <span class="badge bg-secondary-subtle text-secondary-emphasis align-self-start"><?= te('Zur Kenntnis') ?><?= $s['status'] === 'viewed' ? ' · ' . te('Angesehen') : '' ?></span>
@@ -590,7 +627,7 @@ require 'includes/layout_start.php';
               <?php if ($s['status'] === 'declined'): ?><div class="text-danger"><?= te('Grund:') ?> <?= htmlspecialchars((string) $s['decline_reason']) ?: '—' ?></div><?php endif; ?>
             </div>
             <?php if ($s['status'] === 'signed' && $s['signature_path']): ?>
-              <img src="file?type=document_sig&amp;id=<?= (int) $s['id'] ?>" alt="<?= te('Unterschrift') ?>" class="img-fluid border rounded mt-2" style="background:var(--surface-static);max-height:90px;">
+              <div class="dok-signer-sig"><img src="file?type=document_sig&amp;id=<?= (int) $s['id'] ?>" alt="<?= te('Unterschrift') ?>"></div>
             <?php endif; ?>
             <?php if ($ist_entwurf && $s['party'] === 'contact'): ?>
               <form method="POST" class="mt-1"><?= csrf_field() ?>
