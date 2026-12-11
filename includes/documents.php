@@ -593,7 +593,7 @@ function dok_bearbeiten(PDO $pdo, int $id, array $d, string $actor): bool
 // ---------------------------------------------------------------------
 
 /** Die Platzhalter, die sich selbst fuellen. */
-const DOK_AUTO_PLATZHALTER = ['kunde', 'kunde_name', 'kunde_firma', 'kunde_adresse', 'firma', 'firma_adresse',
+const DOK_AUTO_PLATZHALTER = ['kunde', 'kunde_name', 'kunde_firma', 'kunde_ansprechpartner', 'kunde_adresse', 'firma', 'firma_adresse',
                               'datum', 'dokument_nr', 'projekt', 'titel'];
 
 /**
@@ -630,6 +630,9 @@ function dok_platzhalter_werte(PDO $pdo, array $doc): array
         'kunde'         => $firma_k !== '' ? $firma_k : $name,
         'kunde_name'    => $name,
         'kunde_firma'   => $firma_k,
+        // Mit Firma steht die Person darunter; ohne Firma ist {{kunde}}
+        // schon der Name - dann bleibt die Zeile leer und faellt weg.
+        'kunde_ansprechpartner' => $firma_k !== '' ? $name : '',
         'kunde_adresse' => $zeilen([(string) ($k['street'] ?? ''), trim(($k['zip'] ?? '') . ' ' . ($k['city'] ?? '')), (string) ($k['country'] ?? '')]),
         'firma'         => $s('company_name', defined('COMPANY_NAME') ? COMPANY_NAME : ''),
         'firma_adresse' => $zeilen([$s('company_street'), trim($s('company_zip') . ' ' . $s('company_city'))]),
@@ -1045,6 +1048,15 @@ function dok_abschliessen(PDO $pdo, int $doc_id): bool
     }
 
     $kette = dok_kette_pruefen($pdo, $doc_id);
+    // Firma der Kontakte fuer die Signaturseite (aktueller Stand des Kontakts).
+    $fa = $pdo->prepare('SELECT company FROM contacts WHERE id = ? AND deleted_at IS NULL');
+    foreach ($signers as &$_s) {
+        if ($_s['party'] === 'contact' && $_s['contact_id'] !== null) {
+            $fa->execute([(int) $_s['contact_id']]);
+            $_s['company'] = (string) ($fa->fetchColumn() ?: '');
+        }
+    }
+    unset($_s);
     $pdf = dok_pdf_abschluss($doc, $signers, dok_ereignisse($pdo, $doc_id), $kette['ok'], dok_wurzel());
     $upload = $doc['source'] === 'upload';
     $name = $doc_id . ($upload ? '_certificate.pdf' : '_final.pdf');

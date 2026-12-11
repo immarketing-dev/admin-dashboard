@@ -2645,14 +2645,8 @@ return [
         => "Audit trail",
     "Protokollkette"
         => "Log chain",
-    "intakt (jeder Eintrag enthält den Hash seines Vorgängers)"
-        => "intact (each entry contains the hash of its predecessor)",
     "BESCHÄDIGT"
         => "DAMAGED",
-    "Ereignis"
-        => "Event",
-    "Person"
-        => "Person",
     "Einfache elektronische Signatur im Sinne von Art. 3 Nr. 10 eIDAS-Verordnung. Sie ersetzt nicht die gesetzliche Schriftform (§ 126 BGB)."
         => "Simple electronic signature within the meaning of Art. 3 No. 10 of the eIDAS Regulation. It does not replace the statutory written form (Section 126 German Civil Code).",
     "Erstellt"
@@ -2915,4 +2909,10 @@ return [
         => "Completed on %s",
     "Abgelehnt von %s"
         => "Declined by %s",
+    "intakt"
+        => "intact",
+    "Verlauf"
+        => "History",
+    "Jeder Eintrag enthält den Hash seines Vorgängers. Eine nachträgliche Änderung würde die Kette unterbrechen."
+        => "Each entry contains the hash of its predecessor. A later change would break the chain.",
 ];
