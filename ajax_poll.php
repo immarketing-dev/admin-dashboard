@@ -91,7 +91,7 @@ try {
     $_dl_stmt = $pdo->prepare("
         SELECT title, DATEDIFF(deadline, CURDATE()) AS days_left
         FROM tasks
-        WHERE deleted_at IS NULL AND status != 'Erledigt' AND deadline IS NOT NULL AND deadline > '0000-00-00'
+        WHERE ? = 1 AND deleted_at IS NULL AND status != 'Erledigt' AND deadline IS NOT NULL AND deadline > '0000-00-00'
           AND deadline <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
         UNION ALL
         SELECT f.title, DATEDIFF(f.due_date, CURDATE())
@@ -102,7 +102,7 @@ try {
           AND f.due_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
         ORDER BY days_left ASC LIMIT 12
     ");
-    $_dl_stmt->execute([darf_sehen('finances.php') ? 1 : 0]);
+    $_dl_stmt->execute([darf_sehen('tasks.php') ? 1 : 0, darf_sehen('finances.php') ? 1 : 0]);
     $out['deadlines'] = $_dl_stmt->fetchAll(PDO::FETCH_ASSOC);
     $out['deadlines_count'] = count($out['deadlines']);
 } catch (Throwable $e) { $out['deadlines'] = []; $out['deadlines_count'] = 0; }
@@ -124,6 +124,19 @@ try {
     $out['termine']       = array_merge($t_today, $t_week);
     $out['termine_count'] = count($out['termine']);
 } catch (Throwable $e) { $out['termine'] = []; $out['termine_count'] = 0; }
+
+// ── Rollenfilter ───────────────────────────────────────────────────
+// Dieselbe Zuordnung wie die Kacheln (dash_widget_erlaubt): ohne Recht
+// auf die Seite gehen weder Zahlen noch Listen hinaus.
+if (!darf_sehen('tickets.php')) {
+    $out['tickets'] = 0;
+    $out['tickets_list'] = [];
+}
+if (!darf_sehen('tasks.php')) {
+    foreach (['uploads', 'approvals', 'feedbacks', 'open_tasks', 'ms_comments'] as $_k) {
+        $out[$_k] = 0;
+    }
+}
 
 ob_end_clean(); // Stray-Output verwerfen
 

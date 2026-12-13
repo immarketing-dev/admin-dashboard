@@ -15,6 +15,7 @@
 require_once 'config.php';
 require_once __DIR__ . '/includes/logging.php';
 require_once 'includes/reports.php';
+require_once 'includes/csv.php';
 require_once 'includes/auth.php';
 
 $tab   = $_GET['tab'] ?? 'auswertung';
@@ -39,7 +40,7 @@ if (($_GET['export'] ?? '') === 'timesheet') {
     fputcsv($aus, ['Datum', 'Uhrzeit', 'Projekt', 'Kunde', 'Notiz', 'Minuten', 'Stunden', 'Abgerechnet'], ';', '"', '');
 
     foreach (zeiteintraege($pdo, $zeitraum['von'], $zeitraum['bis']) as $e) {
-        fputcsv($aus, [
+        fputcsv($aus, csv_zeile([
             date('d.m.Y', strtotime((string) $e['created_at'])),
             date('H:i',   strtotime((string) $e['created_at'])),
             $e['projekt'],
@@ -48,7 +49,7 @@ if (($_GET['export'] ?? '') === 'timesheet') {
             (int) $e['duration_minutes'],
             str_replace('.', ',', (string) stunden((int) $e['duration_minutes'])),
             $e['billed_at'] ? 'Ja' : 'Nein',
-        ], ';', '"', '');
+        ]), ';', '"', '');
     }
     fclose($aus);
     exit();

@@ -265,7 +265,7 @@ require 'includes/layout_start.php';
                   <div class="list-group list-group-flush">
                       
                       <?php foreach($items as $article):
-                          $safe_json     = htmlspecialchars(json_encode($article, JSON_HEX_TAG|JSON_HEX_APOS), ENT_QUOTES, 'UTF-8');
+                          $safe_json     = htmlspecialchars(json_encode($article, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP), ENT_QUOTES, 'UTF-8');
                           $shared_with   = $share_map[$article['id']] ?? [];
                           $share_count   = count($shared_with);
                           $shared_ids_js = json_encode($shared_with);

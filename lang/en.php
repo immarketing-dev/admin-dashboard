@@ -515,8 +515,8 @@ return [
         => 'QR and e-mail',
     'QR-Code speichern (.png)'
         => 'Save QR code (.png)',
-    'E-Mail mit Link & QR-Code senden'
-        => 'Send link and QR code by e-mail',
+    'E-Mail mit Zugangslink senden'
+        => 'Send access link by e-mail',
     'Mailto'
         => 'Mailto',
     'Mailto öffnen'
@@ -1126,8 +1126,8 @@ return [
         => 'Goes to the project contact as soon as a milestone is ticked off.',
     'Portal-Zugang'
         => 'Portal access',
-    'Die Einladung mit Zugangslink und QR-Code, versendet aus den Kontakten.'
-        => 'The invitation with link and QR code, sent from the contacts page.',
+    'Die Einladung mit Zugangslink, versendet aus den Kontakten.'
+        => 'The invitation with access link, sent from the contacts page.',
     'Antwort auf eine Support-Anfrage'
         => 'Reply to a support request',
     'Geht an den Kunden, wenn Sie eine Anfrage öffentlich beantworten.'
@@ -1551,8 +1551,8 @@ return [
         => 'Your reply has been sent.',
     'Ticket als erledigt markiert.'
         => 'Ticket marked as done.',
-    'Ticket wurde gelöscht.'
-        => 'Ticket deleted.',
+    'Ticket wurde aus Ihrer Übersicht entfernt.'
+        => 'Ticket removed from your overview.',
     'Ihre Daten wurden aktualisiert!'
         => 'Your details have been updated.',
     'Vielen Dank! Wir haben Ihre Zusage erhalten.'
@@ -2937,4 +2937,14 @@ return [
         => "%s selected",
     "Für diesen Dateityp gibt es keine Vorschau."
         => "There is no preview for this file type.",
+
+    // Sicherheitsrunde: Uptime-Ziele, Tickets im Portal
+    "Diese Adresse kann nicht überwacht werden: nur öffentlich erreichbare http- und https-Adressen sind erlaubt."
+        => "This address cannot be monitored: only publicly reachable http and https addresses are allowed.",
+    "Ticket aus Ihrer Übersicht entfernen?"
+        => "Remove ticket from your overview?",
+    "Der Kunde hat das Ticket aus seinem Portal entfernt. Es bleibt hier mit allen Notizen erhalten."
+        => "The client removed this ticket from their portal. It stays here with all notes.",
+    "Im Portal entfernt"
+        => "Removed in portal",
 ];

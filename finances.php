@@ -8,6 +8,7 @@ require_once 'includes/quote_to_project.php';
 require_once 'includes/quote_to_invoice.php';
 require_once 'includes/reminders.php';
 require_once 'includes/receipts.php';
+require_once 'includes/csv.php';
 require_once 'includes/payments.php';
 require_once 'includes/invoice_payments.php';
 require_once 'includes/recurring.php';
@@ -278,7 +279,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     
     $stmt = $pdo->query("SELECT f.*, c.name as contact_name FROM finances f LEFT JOIN contacts c ON f.contact_id = c.id WHERE f.deleted_at IS NULL ORDER BY record_date DESC");
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        fputcsv($output, [
+        fputcsv($output, csv_zeile([
             $row['record_date'], 
             $row['type'], 
             $row['title'], 
@@ -287,7 +288,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
             $row['contact_name'] ?: $row['custom_name'], 
             $row['notes'],
             $row['is_recurring'] ? t('Ja') : t('Nein')
-        ], ';', '"', '');
+        ]), ';', '"', '');
     }
     fclose($output); exit();
 }
@@ -782,7 +783,10 @@ $pdo->query("UPDATE finances SET status = 'Überfällig' WHERE type = 'INCOME' A
 // datenwert().
 $german_months = monatsnamen();
 
-$period = $_GET['period'] ?? 'month'; 
+$period = $_GET['period'] ?? 'month';
+// Feste Liste: der Wert steht spaeter in Links und einem Formularfeld,
+// und alles Unbekannte war ohnehin gleichbedeutend mit "Gesamt".
+if (!in_array($period, ['month', 'year', 'all'], true)) { $period = 'all'; }
 // Die Bedingung des Papierkorbs steht hier, nicht in der Abfrage: dort
 // wuerde sie vor diesem Ausdruck landen und ein zweites WHERE erzeugen.
 $kpi_where = " WHERE deleted_at IS NULL AND 1=1";
@@ -1151,11 +1155,11 @@ require 'includes/layout_start.php';
                     <button type="submit" class="btn btn-sm btn-outline-primary px-2" title="<?= te('PDF generieren') ?>"><i class="bi bi-file-earmark-pdf"></i></button>
                   </form>
                   <button type="button" class="btn btn-sm btn-outline-info px-2" title="<?= te('Per E-Mail senden') ?>"
-                          onclick='openQuoteEmailModal(<?= htmlspecialchars(json_encode(["id"=>$q_row["id"],"quote_number"=>$q_row["quote_number"],"total_amount"=>$q_row["total_amount"],"client"=>($q_row["contact_name"]?:$q_row["custom_name"]?:""),"email"=>($q_row["contact_email"]?:""),"notes"=>$q_row["notes"]], JSON_HEX_TAG|JSON_HEX_APOS), ENT_QUOTES) ?>)'>
+                          onclick='openQuoteEmailModal(<?= htmlspecialchars(json_encode(["id"=>$q_row["id"],"quote_number"=>$q_row["quote_number"],"total_amount"=>$q_row["total_amount"],"client"=>($q_row["contact_name"]?:$q_row["custom_name"]?:""),"email"=>($q_row["contact_email"]?:""),"notes"=>$q_row["notes"]], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP), ENT_QUOTES) ?>)'>
                     <i class="bi bi-envelope-arrow-up"></i>
                   </button>
                   <button type="button" class="btn btn-sm btn-outline-secondary px-2" title="<?= te('Bearbeiten') ?>"
-                          onclick='prepareEditQuote(<?= htmlspecialchars(json_encode($q_row, JSON_HEX_TAG|JSON_HEX_APOS), ENT_QUOTES) ?>)'><i class="bi bi-pencil-square"></i></button>
+                          onclick='prepareEditQuote(<?= htmlspecialchars(json_encode($q_row, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP), ENT_QUOTES) ?>)'><i class="bi bi-pencil-square"></i></button>
                   <?php $_projekt = angebot_projekt($pdo, (int) $q_row['id']); ?>
                   <?php if($_projekt !== null): ?>
                     <a href="tasks?highlight=<?= (int) $_projekt ?>" class="btn btn-sm btn-outline-primary px-2"
@@ -1209,9 +1213,9 @@ require 'includes/layout_start.php';
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h6 class="fw-bold m-0 text-muted small text-uppercase"><?= te('Statistiken') ?></h6>
         <div class="btn-group shadow-sm">
-            <a href="?period=month&month=<?= $filter_month ?>&type=<?= $filter_type ?>&status=<?= $filter_status ?>" class="btn btn-sm btn-white border <?= $period=='month'?'active bg-primary text-white':'' ?>"><?= te('Diesen Monat') ?></a>
-            <a href="?period=year&month=<?= $filter_month ?>&type=<?= $filter_type ?>&status=<?= $filter_status ?>" class="btn btn-sm btn-white border <?= $period=='year'?'active bg-primary text-white':'' ?>"><?= te('Dieses Jahr') ?></a>
-            <a href="?period=all&month=<?= $filter_month ?>&type=<?= $filter_type ?>&status=<?= $filter_status ?>" class="btn btn-sm btn-white border <?= $period=='all'?'active bg-primary text-white':'' ?>"><?= te('Gesamt') ?></a>
+            <a href="?period=month&month=<?= htmlspecialchars(rawurlencode((string) $filter_month), ENT_QUOTES) ?>&type=<?= htmlspecialchars(rawurlencode((string) $filter_type), ENT_QUOTES) ?>&status=<?= htmlspecialchars(rawurlencode((string) $filter_status), ENT_QUOTES) ?>" class="btn btn-sm btn-white border <?= $period=='month'?'active bg-primary text-white':'' ?>"><?= te('Diesen Monat') ?></a>
+            <a href="?period=year&month=<?= htmlspecialchars(rawurlencode((string) $filter_month), ENT_QUOTES) ?>&type=<?= htmlspecialchars(rawurlencode((string) $filter_type), ENT_QUOTES) ?>&status=<?= htmlspecialchars(rawurlencode((string) $filter_status), ENT_QUOTES) ?>" class="btn btn-sm btn-white border <?= $period=='year'?'active bg-primary text-white':'' ?>"><?= te('Dieses Jahr') ?></a>
+            <a href="?period=all&month=<?= htmlspecialchars(rawurlencode((string) $filter_month), ENT_QUOTES) ?>&type=<?= htmlspecialchars(rawurlencode((string) $filter_type), ENT_QUOTES) ?>&status=<?= htmlspecialchars(rawurlencode((string) $filter_status), ENT_QUOTES) ?>" class="btn btn-sm btn-white border <?= $period=='all'?'active bg-primary text-white':'' ?>"><?= te('Gesamt') ?></a>
         </div>
     </div>
 
@@ -1378,7 +1382,7 @@ require 'includes/layout_start.php';
     </div>
 
     <form class="filter-bar">
-        <input type="hidden" name="period" value="<?= $period ?>">
+        <input type="hidden" name="period" value="<?= htmlspecialchars($period, ENT_QUOTES) ?>">
         
         <div class="input-group input-group-sm search-box">
             <span class="input-group-text bg-surface border-end-0 text-muted"><i class="bi bi-search"></i></span>
@@ -1390,7 +1394,7 @@ require 'includes/layout_start.php';
             <option value="year" <?= $filter_month === 'year' ? 'selected' : '' ?>><?= te('Zeitraum: Aktuelles Jahr') ?></option>
             <option disabled>──────────</option>
             <?php foreach($available_months as $ym): ?>
-                <option value="<?=$ym?>" <?=$filter_month==$ym?'selected':''?>><?= htmlspecialchars(datenwert($german_months[substr($ym,5,2)])) ?> <?=substr($ym,0,4)?></option>
+                <option value="<?= htmlspecialchars((string) $ym, ENT_QUOTES) ?>" <?=$filter_month==$ym?'selected':''?>><?= htmlspecialchars(datenwert($german_months[substr($ym,5,2)])) ?> <?=substr($ym,0,4)?></option>
             <?php endforeach; ?>
         </select>
         <select name="type" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
@@ -1425,7 +1429,7 @@ require 'includes/layout_start.php';
                         $is_income = $row['type'] === 'INCOME';
                         $status_class = 'status-' . strtolower(str_replace('ü','ue',$row['status']));
                         $display_name = $row['contact_name'] ?: ($row['custom_name'] ?: '-');
-                        $safe_json = htmlspecialchars(json_encode($row, JSON_HEX_TAG|JSON_HEX_APOS), ENT_QUOTES, 'UTF-8');
+                        $safe_json = htmlspecialchars(json_encode($row, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP), ENT_QUOTES, 'UTF-8');
                     ?>
                         <tr>
                             <td class="text-center"><?= $is_income ? '<i class="bi bi-arrow-down-left-circle-fill text-success fs-5"></i>' : '<i class="bi bi-arrow-up-right-circle-fill text-danger fs-5"></i>' ?></td>
@@ -1454,7 +1458,7 @@ require 'includes/layout_start.php';
                                 <?php if($row['notes']): ?> <i class="bi bi-chat-text text-muted ms-1" title="<?=htmlspecialchars($row['notes'])?>"></i> <?php endif; ?>
                                 <?php if(!empty($row['receipt_path'])): ?> <a href="file?type=receipt&amp;id=<?=(int)$row['id']?>" target="_blank" class="text-muted ms-1" title="<?= te('Beleg ansehen') ?>"><i class="bi bi-paperclip"></i></a> <?php endif; ?>
                             </td>
-                            <td><span class="small"><?=$display_name?></span></td>
+                            <td><span class="small"><?= htmlspecialchars((string) $display_name) ?></span></td>
                             <td>
                                 <div class="dropdown">
                                   <span class="status-badge <?= $status_class ?> dropdown-toggle" role="button" data-bs-toggle="dropdown"><?= htmlspecialchars(datenwert($row['status'])) ?></span>
@@ -1490,7 +1494,7 @@ require 'includes/layout_start.php';
                                     <?php if(!empty($row['invoice_pdf_path'])): ?>
                                     <a href="file?type=invoice&amp;id=<?=(int)$row['id']?>" target="_blank" class="btn-icon text-primary" title="<?= te('Rechnung ansehen') ?>"><i class="bi bi-file-earmark-pdf-fill"></i></a>
                                     <a href="file?type=invoice&amp;id=<?=(int)$row['id']?>&amp;dl=1" download class="btn-icon text-muted" title="<?= te('Herunterladen') ?>"><i class="bi bi-download"></i></a>
-                                    <button class="btn-icon text-info" title="<?= te('Per E-Mail senden') ?>" onclick='openInvEmailModal(<?= $row['id'] ?>, <?= json_encode($row['title'], JSON_HEX_TAG|JSON_HEX_APOS) ?>, <?= json_encode($row['contact_name'] ?: ($row['custom_name'] ?: ''), JSON_HEX_TAG|JSON_HEX_APOS) ?>, <?= json_encode($row['contact_email'] ?? '', JSON_HEX_TAG|JSON_HEX_APOS) ?>, <?= $row['amount'] ?>)'><i class="bi bi-envelope-fill"></i></button>
+                                    <button class="btn-icon text-info" title="<?= te('Per E-Mail senden') ?>" onclick='openInvEmailModal(<?= $row['id'] ?>, <?= json_encode($row['title'], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, <?= json_encode($row['contact_name'] ?: ($row['custom_name'] ?: ''), JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, <?= json_encode($row['contact_email'] ?? '', JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, <?= $row['amount'] ?>)'><i class="bi bi-envelope-fill"></i></button>
                                 <?php endif; ?>
                                 <?php
                                   // Erinnern laesst sich nur, was offen ist und einen
@@ -1509,7 +1513,7 @@ require 'includes/layout_start.php';
                                              falsch gebuchte Zahlung wieder herauskommt. */ ?>
                                     <button class="btn-icon <?= $_bezahlt > 0 ? 'text-success' : 'text-muted' ?>"
                                             title="<?= te('Zahlungseingang') ?>"
-                                            onclick='openPaymentModal(<?= (int)$row['id'] ?>, <?= json_encode($row['title'], JSON_HEX_TAG|JSON_HEX_APOS) ?>, <?= (float)$row['amount'] ?>, <?= $_offen ?>, <?= json_encode($zahlungen_je_rechnung[(int)$row['id']] ?? [], JSON_HEX_TAG|JSON_HEX_APOS) ?>)'><i class="bi bi-cash-coin"></i></button>
+                                            onclick='openPaymentModal(<?= (int)$row['id'] ?>, <?= json_encode($row['title'], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, <?= (float)$row['amount'] ?>, <?= $_offen ?>, <?= json_encode($zahlungen_je_rechnung[(int)$row['id']] ?? [], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>)'><i class="bi bi-cash-coin"></i></button>
                                 <?php endif; ?>
                                 <?php if($is_income && !empty($row['items'])): ?>
                                     <?php /* Nur mit Positionen: eine Rechnung von vor
@@ -1975,7 +1979,9 @@ require 'includes/layout_start.php';
       const container = document.getElementById('invoice-items-container');
       const row = document.createElement('div');
       row.className = 'row g-2 mb-2 pb-2 border-bottom inv-item-row';
-      row.innerHTML = `<div class="col-md-5"><input type="text" name="item_desc[]" class="form-control form-control-sm" value="${desc}" placeholder=<?= tjs('Leistungsbeschreibung...') ?> required></div><div class="col-md-2"><input type="text" name="item_unit[]" class="form-control form-control-sm" value="${unit}" placeholder="Einheit" list="inv_unit_options"></div><div class="col-md-2"><input type="number" step="0.01" name="item_qty[]" class="form-control form-control-sm inv-qty" value="${qty}" oninput="calcInv()"></div><div class="col-md-2"><input type="number" step="0.01" name="item_price[]" class="form-control form-control-sm inv-price" value="${price}" oninput="calcInv()"></div><div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger w-100" onclick='this.parentElement.parentElement.remove(); calcInv();'><i class="bi bi-x-lg"></i></button></div>`;
+      // Die Beschreibung kommt u. a. aus dem Projekttitel - escaped,
+      // bevor sie in innerHTML geht.
+      row.innerHTML = `<div class="col-md-5"><input type="text" name="item_desc[]" class="form-control form-control-sm" value="${qEsc(desc)}" placeholder=<?= tjs('Leistungsbeschreibung...') ?> required></div><div class="col-md-2"><input type="text" name="item_unit[]" class="form-control form-control-sm" value="${qEsc(unit)}" placeholder="Einheit" list="inv_unit_options"></div><div class="col-md-2"><input type="number" step="0.01" name="item_qty[]" class="form-control form-control-sm inv-qty" value="${qEsc(qty)}" oninput="calcInv()"></div><div class="col-md-2"><input type="number" step="0.01" name="item_price[]" class="form-control form-control-sm inv-price" value="${qEsc(price)}" oninput="calcInv()"></div><div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger w-100" onclick='this.parentElement.parentElement.remove(); calcInv();'><i class="bi bi-x-lg"></i></button></div>`;
       container.appendChild(row);
       calcInv();
     }

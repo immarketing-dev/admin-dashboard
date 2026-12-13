@@ -59,6 +59,65 @@ const UPTIME_LANGSAM_MS = 1500;
  * @param array<int|string, array{url_link: string}> $urls
  * @return array<int|string, array{online: bool, code: int, time: int, error: string}>
  */
+/**
+ * Darf der Monitor diese Adresse abrufen? Liefert Host, Port und die
+ * aufgeloeste IP - oder null.
+ *
+ * Bisher rief der Server jede eingetragene Adresse ab, auch
+ * http://127.0.0.1:3306 oder http://10.0.0.5, und zeigte Statuscode und
+ * Antwortzeit an. Wer eine URL anlegen darf (jede Rolle), konnte damit
+ * das interne Netz des Hosters abtasten. Erlaubt sind jetzt nur http und
+ * https auf oeffentliche Adressen.
+ *
+ * Die IP wird hier aufgeloest und curl per CURLOPT_RESOLVE auf genau
+ * diese festgelegt: sonst koennte ein DNS-Eintrag bei der Pruefung
+ * oeffentlich und beim Abruf intern antworten (DNS-Rebinding).
+ *
+ * @param callable|null $aufloesen Fuer Tests: host => IP-Liste
+ * @return array{host: string, port: int, ip: string}|null
+ */
+function uptime_ziel_erlaubt(string $url, ?callable $aufloesen = null): ?array
+{
+    $teile = parse_url(trim($url));
+    if (!$teile || empty($teile['host'])) {
+        return null;
+    }
+    $schema = strtolower($teile['scheme'] ?? '');
+    if (!in_array($schema, ['http', 'https'], true)) {
+        return null;
+    }
+    $host = strtolower(trim($teile['host'], '[]'));
+    $port = (int) ($teile['port'] ?? ($schema === 'https' ? 443 : 80));
+
+    if (filter_var($host, FILTER_VALIDATE_IP)) {
+        $ips = [$host];
+    } else {
+        $aufloesen ??= static function (string $h): array {
+            $ips = [];
+            foreach ((array) @dns_get_record($h, DNS_A | DNS_AAAA) as $r) {
+                if (!empty($r['ip']))   $ips[] = $r['ip'];
+                if (!empty($r['ipv6'])) $ips[] = $r['ipv6'];
+            }
+            if (!$ips) {
+                $v4 = @gethostbynamel($h);
+                $ips = $v4 ?: [];
+            }
+            return $ips;
+        };
+        $ips = $aufloesen($host);
+    }
+    if (!$ips) {
+        return null;
+    }
+    // Jede Antwort muss oeffentlich sein - nicht nur die erste.
+    foreach ($ips as $ip) {
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return null;
+        }
+    }
+    return ['host' => $host, 'port' => $port, 'ip' => $ips[0]];
+}
+
 function uptime_messen(array $urls): array
 {
     if (empty($urls)) {
@@ -85,16 +144,29 @@ function uptime_messen(array $urls): array
     $handles     = [];
     $start_times = [];
 
+    $results = [];
     foreach ($urls as $key => $url_row) {
+        $ziel = uptime_ziel_erlaubt((string) ($url_row['url_link'] ?? ''));
+        if ($ziel === null) {
+            $results[$key] = ['online' => false, 'code' => 0, 'time' => 0,
+                              'error' => 'Adresse nicht erlaubt (nur oeffentliche http/https-Ziele)'];
+            continue;
+        }
         $ch = curl_init($url_row['url_link']);
+        $ip = strpos($ziel['ip'], ':') !== false ? '[' . $ziel['ip'] . ']' : $ziel['ip'];
         curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_NOBODY         => true,
-            CURLOPT_TIMEOUT        => 6,
-            CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_USERAGENT      => 'Mozilla/5.0 AdminMonitor/1.0',
+            CURLOPT_RETURNTRANSFER  => true,
+            CURLOPT_NOBODY          => true,
+            CURLOPT_TIMEOUT         => 6,
+            CURLOPT_CONNECTTIMEOUT  => 4,
+            // Keine Weiterleitungen: ein 301 auf eine interne Adresse
+            // ginge sonst an der Pruefung oben vorbei. 3xx gilt
+            // weiterhin als erreichbar (siehe unten).
+            CURLOPT_FOLLOWLOCATION  => false,
+            CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_RESOLVE         => [$ziel['host'] . ':' . $ziel['port'] . ':' . $ip],
+            CURLOPT_SSL_VERIFYPEER  => false,
+            CURLOPT_USERAGENT       => 'Mozilla/5.0 AdminMonitor/1.0',
         ]);
         $start_times[$key] = microtime(true);
         $handles[$key]     = $ch;
@@ -107,7 +179,6 @@ function uptime_messen(array $urls): array
         curl_multi_select($mh, 0.1);
     } while ($running > 0);
 
-    $results = [];
     foreach ($handles as $key => $ch) {
         $code      = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err       = curl_error($ch);

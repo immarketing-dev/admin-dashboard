@@ -1469,7 +1469,7 @@ require 'includes/layout_start.php';
           // das Geheimnis zu sehen - dieselbe Abwaegung wie beim
           // Girocode in den Kontakten.
           new QRCode(document.getElementById('totp_qr'), {
-              text: <?= json_encode($_uri, JSON_HEX_TAG | JSON_HEX_APOS) ?>,
+              text: <?= json_encode($_uri, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>,
               width: 168, height: 168, correctLevel: QRCode.CorrectLevel.M
           });
         </script>

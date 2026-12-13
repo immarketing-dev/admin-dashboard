@@ -13,6 +13,7 @@
 
 require_once __DIR__ . '/upload_helper.php';
 require_once __DIR__ . '/file_access.php';
+require_once __DIR__ . '/csv.php';
 
 /** Wohin Belege gespeichert werden, relativ zur Wurzel. */
 const BELEG_VERZEICHNIS = 'uploads/receipts/';
@@ -161,7 +162,7 @@ function belege_csv(array $ausgaben): string
     fputcsv($puffer, ['Datum', 'Bezeichnung', 'Empfaenger', 'Betrag (EUR)', 'Status', 'Notiz', 'Beleg'], ';', '"', '');
 
     foreach ($ausgaben as $a) {
-        fputcsv($puffer, [
+        fputcsv($puffer, csv_zeile([
             $a['record_date'],
             $a['title'],
             $a['empfaenger'],
@@ -169,7 +170,7 @@ function belege_csv(array $ausgaben): string
             $a['status'],
             $a['notes'],
             $a['receipt_path'] ? beleg_archivname($a) : '',
-        ], ';', '"', '');
+        ]), ';', '"', '');
     }
 
     rewind($puffer);

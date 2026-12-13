@@ -207,6 +207,46 @@ $checks['der andere Verlauf bleibt']
     = (int) $pdo->query("SELECT COUNT(*) FROM url_checks WHERE url_id = $a")->fetchColumn() > 0;
 
 // =====================================================================
+// Nur oeffentliche Ziele (Schutz vor dem Abtasten des internen Netzes)
+// =====================================================================
+// Die Namensaufloesung wird ersetzt: der Test soll nicht ins Netz.
+$dns = fn(array $tabelle) => fn(string $h) => $tabelle[$h] ?? [];
+$oeff = $dns(['example.com' => ['93.184.216.34'], 'rebind.test' => ['93.184.216.34', '10.0.0.5'],
+              'intern.test' => ['192.168.1.10'], 'v6.test' => ['2606:2800:220:1::1'], 'v6lokal.test' => ['::1']]);
+
+$z = uptime_ziel_erlaubt('https://example.com/pfad', $oeff);
+$checks['oeffentlich: erlaubt, IP festgehalten'] = $z !== null && $z['ip'] === '93.184.216.34' && $z['port'] === 443;
+$checks['http: Port 80']                         = (uptime_ziel_erlaubt('http://example.com', $oeff)['port'] ?? 0) === 80;
+$checks['eigener Port bleibt']                   = (uptime_ziel_erlaubt('https://example.com:8443', $oeff)['port'] ?? 0) === 8443;
+$checks['IPv6 oeffentlich erlaubt']              = uptime_ziel_erlaubt('https://v6.test', $oeff) !== null;
+foreach ([
+    'http://127.0.0.1:3306'         => 'Loopback',
+    'http://localhost'              => 'localhost ohne oeffentliche IP',
+    'http://10.0.0.5'               => '10/8',
+    'http://192.168.1.1/admin'      => '192.168/16',
+    'http://172.16.0.1'             => '172.16/12',
+    'http://169.254.169.254/latest' => 'Cloud-Metadaten (link-local)',
+    'http://0.0.0.0'                => '0.0.0.0',
+    'http://[::1]/'                 => 'IPv6-Loopback',
+    'https://intern.test'           => 'Name, der intern aufloest',
+    'https://v6lokal.test'          => 'Name, der auf ::1 aufloest',
+    'https://rebind.test'           => 'eine von mehreren IPs intern',
+    'ftp://example.com'             => 'ftp',
+    'file:///etc/passwd'            => 'file',
+    'gopher://example.com'          => 'gopher',
+    'example.com'                   => 'ohne Schema',
+    'https://unbekannt.test'        => 'nicht aufloesbar',
+] as $url => $was) {
+    $checks["gesperrt: $was"] = uptime_ziel_erlaubt($url, $oeff) === null;
+}
+
+// Und der Abruf selbst: ein internes Ziel wird gar nicht erst angefragt,
+// sondern sofort als nicht erreichbar mit Begruendung gemeldet.
+$r = uptime_messen(['x' => ['url_link' => 'http://127.0.0.1:9']]);
+$checks['Abruf: internes Ziel offline']        = ($r['x']['online'] ?? true) === false;
+$checks['Abruf: mit Begruendung, ohne Anfrage'] = strpos($r['x']['error'] ?? '', 'nicht erlaubt') !== false;
+
+// =====================================================================
 // Ergebnis
 // =====================================================================
 $fehler = 0;

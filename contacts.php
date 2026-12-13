@@ -95,16 +95,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['action'])) {
                 $mail->addAddress($c['email'], $c['name']);
                 $mail->addReplyTo(setting('support_email', SUPPORT_EMAIL), setting('company_short', COMPANY_SHORT));
 
-                $qr_api = "https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=" . urlencode($portal_link);
-
                 $mail->isHTML(true);
-                // Der QR-Code ist der eigentliche Zweck dieser Mail. Er ist
-                // kein Vorlagentext, sondern Beiwerk, und wird deshalb als
-                // Zusatzblock hinter die Nachricht in den Rahmen gesetzt.
-                $_qr = '<p style="margin:0 0 8px;font-size:14px;color:#6c757d;">'
-                     . 'QR-Code für den mobilen Zugriff:</p>'
-                     . '<img src="' . htmlspecialchars($qr_api, ENT_QUOTES) . '" alt="QR-Code" '
-                     . 'width="150" height="150" style="display:block;border:0;">';
+                // Hier hing ein QR-Code von api.qrserver.com im Mailtext. Das
+                // Bild trug den Portal-Link samt Token als Parameter - jedes
+                // Oeffnen der Mail schickte den Zugang an einen fremden Dienst
+                // (und dessen Protokolle). Der TOTP-QR in settings.php wird aus
+                // genau diesem Grund im Browser erzeugt. Der Link steht als
+                // Knopf in der Mail; einen QR-Code erzeugt das Kontaktfenster
+                // weiterhin lokal zum Herunterladen.
+                $_qr = '';
 
                 // Wortlaut aus der Vorlage (Einstellungen > E-Mail-Vorlagen).
                 // In der Sprache des Kontakts. $c kommt aus einem
@@ -267,7 +266,15 @@ require 'includes/layout_start.php';
           <div class="col-lg-4 col-md-6 mb-4">
             <div class="contact-card shadow-sm">
               <div class="card-actions">
-                <button type="button" class="btn-icon" onclick='openEditModal(<?=json_encode($c, JSON_HEX_TAG|JSON_HEX_APOS)?>)' title="<?= te('Bearbeiten') ?>">
+                <?php
+                  // Nur die Felder, die das Fenster wirklich fuellt. Vorher ging
+                  // die ganze Zeile hinaus - samt PIN-Hash und Portal-Token, fuer
+                  // jede Rolle im Quelltext lesbar. Eine 4-stellige PIN ist aus
+                  // ihrem Hash offline in Minuten zurueckgerechnet.
+                  $_c_edit = array_intersect_key($c, array_flip(['id', 'name', 'company', 'email', 'phone', 'website',
+                      'street', 'zip', 'city', 'country', 'contact_type', 'source', 'notes', 'hourly_rate', 'vat_id', 'language']));
+                ?>
+                <button type="button" class="btn-icon" onclick='openEditModal(<?=json_encode($_c_edit, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP)?>)' title="<?= te('Bearbeiten') ?>">
                     <i class="bi bi-pencil-square" style="font-size:1.2rem;"></i>
                 </button>
                 
@@ -353,8 +360,8 @@ require 'includes/layout_start.php';
                     $magic_url = portal_link((string) $c['portal_token']); ?>
                     
                     <div class="d-flex gap-2">
-                        <button class="btn btn-sm btn-success shadow-sm flex-fill" onclick="navigator.clipboard.writeText('<?=$magic_url?>').then(()=>alert('Kopiert!'))"><i class="bi bi-clipboard"></i> <?= te('Link kopieren') ?></button>
-                        <button class="btn btn-sm btn-info text-white fw-bold shadow-sm flex-fill" onclick="openQR('<?=$magic_url?>', <?=$c['id']?>, '<?=htmlspecialchars($c['name'], ENT_QUOTES)?>')" data-bs-toggle="modal" data-bs-target="#qrModal"><i class="bi bi-qr-code-scan"></i> <?= te('QR & Mail') ?></button>
+                        <button class="btn btn-sm btn-success shadow-sm flex-fill" onclick='navigator.clipboard.writeText(<?= json_encode($magic_url, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>).then(()=>alert("Kopiert!"))'><i class="bi bi-clipboard"></i> <?= te('Link kopieren') ?></button>
+                        <button class="btn btn-sm btn-info text-white fw-bold shadow-sm flex-fill" onclick='openQR(<?= json_encode($magic_url, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, <?= (int) $c['id'] ?>, <?= json_encode((string) $c['name'], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>)' data-bs-toggle="modal" data-bs-target="#qrModal"><i class="bi bi-qr-code-scan"></i> <?= te('QR & Mail') ?></button>
                     </div>
                     <?php if (!empty($c['portal_pin'])): ?>
                     <form method="POST" onsubmit="return confirm('Portal-Zugangscode von <?= htmlspecialchars($c['name'], ENT_QUOTES) ?> wirklich zurücksetzen?')">
@@ -494,7 +501,7 @@ require 'includes/layout_start.php';
                         <input type="hidden" name="contact_id" id="qr_id">
                         <label class="form-label small fw-bold text-primary" style="color: var(--color-primary) !important;"><?= te('Begleittext der E-Mail:') ?></label>
                         <textarea name="mail_text" class="form-control form-control-sm mb-3" rows="4"><?= te('Hier ist Ihr persönlicher Zugang zum Projekt-Portal. Dort können Sie jederzeit den Fortschritt Ihres Projekts oder Dienstleistung einsehen, mitwirken oder Feedback dalassen.') ?></textarea>
-                        <button type="submit" class="btn btn-primary w-100 fw-bold"><i class="bi bi-send me-1"></i> <?= te('E-Mail mit Link & QR-Code senden') ?></button>
+                        <button type="submit" class="btn btn-primary w-100 fw-bold"><i class="bi bi-send me-1"></i> <?= te('E-Mail mit Zugangslink senden') ?></button>
                     </form>
                 </div>
             </div>

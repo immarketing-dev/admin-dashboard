@@ -682,9 +682,9 @@ require 'includes/layout_start.php';
 
 <script>
 const calData = {
-    tasks:    <?= json_encode($tasks_by_day,    JSON_HEX_TAG|JSON_HEX_APOS) ?>,
-    invoices: <?= json_encode($invoices_by_day, JSON_HEX_TAG|JSON_HEX_APOS) ?>,
-    events:   <?= json_encode($events_by_day,   JSON_HEX_TAG|JSON_HEX_APOS) ?>
+    tasks:    <?= json_encode($tasks_by_day,    JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>,
+    invoices: <?= json_encode($invoices_by_day, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>,
+    events:   <?= json_encode($events_by_day,   JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>
 };
 
 const calYear  = <?= $year ?>;

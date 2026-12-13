@@ -283,8 +283,8 @@ function datenwert(string $wert): string
                 => t('Geht an den Projektkontakt, sobald ein Meilenstein abgehakt wird.'),
             'Portal-Zugang'
                 => t('Portal-Zugang'),
-            'Die Einladung mit Zugangslink und QR-Code, versendet aus den Kontakten.'
-                => t('Die Einladung mit Zugangslink und QR-Code, versendet aus den Kontakten.'),
+            'Die Einladung mit Zugangslink, versendet aus den Kontakten.'
+                => t('Die Einladung mit Zugangslink, versendet aus den Kontakten.'),
             'Antwort auf eine Support-Anfrage'
                 => t('Antwort auf eine Support-Anfrage'),
             'Geht an den Kunden, wenn Sie eine Anfrage öffentlich beantworten.'

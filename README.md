@@ -600,6 +600,15 @@ measurement. Without a cron run it falls back to measuring on the page as
 before — a panel that showed nothing at all would be worse than six
 seconds of waiting.
 
+**Only public targets.** The monitor fetches http and https addresses
+that resolve to public IPs, nothing else. Before, anyone allowed to add a
+URL (every role) could point it at `127.0.0.1:3306` or `10.0.0.5` and read
+status code and response time back — a port scanner into the hoster's
+internal network. The address is resolved once and curl is pinned to that
+IP (`CURLOPT_RESOLVE`), so a DNS record cannot answer public at the check
+and internal at the fetch. Redirects are not followed; a 3xx still counts
+as up. An internal address is refused when it is added.
+
 **A second, larger find came with it.** `tasks.php` checked *each*
 client's website individually and sequentially, with a five-second
 timeout, for a coloured dot beside the project title. With twenty
@@ -995,7 +1004,11 @@ php tools/test_env.php         # unit tests for the .env parser
 | `test_auth_reset.php` | single use, expiry, hashed storage, per-IP rate limit |
 | `test_mail_log.php` | truncation of over-long values, and the longer retention |
 | `test_quote_to_project.php` | line-item conversion, and the guard against a second project |
-| `test_uptime.php` | state transitions, availability figure, history trimming |
+| `test_uptime.php` | state transitions, availability figure, history trimming, internal targets refused |
+| `test_asset_archive.php` | project-upload ZIP: IDs stay in their project, safe names, no overwrites |
+| `test_csv.php` | CSV exports neutralise formulas, negative amounts stay numbers |
+| `test_migration_26.php` | portal tickets are hidden, not deleted; a mail reply brings them back |
+| `check_attr_escaping.php` | values in JS inside attributes, and raw output of request variables |
 | `test_api_leads.php` | key handling, validation, honeypot, per-IP rate limit |
 | `test_totp.php` | the RFC 6238 test vectors, plus single-use backup codes |
 | `test_xrechnung.php` | well-formedness, totals, escaping, the §19 exemption reason |

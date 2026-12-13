@@ -20,6 +20,9 @@
  * DEMO_EIGENE_EINSTELLUNGEN in includes/demo.php.
  */
 
+// dash_widget_erlaubt() fragt die Rolle ab.
+require_once __DIR__ . '/users.php';
+
 /** Spalten des Rasters. Zwölf, wie bei Bootstrap - die alten Breiten gehen dadurch unverändert auf. */
 const DASH_COLS = 12;
 
@@ -179,6 +182,19 @@ function dashboard_layout_save(PDO $pdo, $eingang): array
 {
     $layout = dashboard_layout_validate($eingang);
 
+    // Die Anordnung gilt fuer alle. Kacheln, die die speichernde Rolle
+    // nicht sieht (dash_widget_erlaubt), kamen im Browser nie vor - ohne
+    // diesen Abgleich fielen sie beim Speichern auf die Standardposition
+    // zurueck, und die Verwaltung faende ihr Dashboard umgebaut vor.
+    $bisher = null;
+    foreach (array_keys($layout['items']) as $id) {
+        if (dash_widget_erlaubt($id)) continue;
+        $bisher ??= dashboard_layout_load();
+        $layout['items'][$id] = $bisher['items'][$id];
+        $layout['hidden'] = array_values(array_diff($layout['hidden'], [$id]));
+        if ($bisher['items'][$id]['hidden']) $layout['hidden'][] = $id;
+    }
+
     $roh = ['v' => 1, 'items' => [], 'hidden' => $layout['hidden']];
     foreach ($layout['items'] as $id => $i) {
         $roh['items'][$id] = ['x' => $i['x'], 'y' => $i['y'], 'w' => $i['w'], 'h' => $i['h']];
@@ -257,6 +273,28 @@ function dash_widget_open(string $id): void
         htmlspecialchars(te('Widget ausblenden'), ENT_QUOTES),
         htmlspecialchars(te('Widget ausblenden'), ENT_QUOTES)
     );
+}
+
+/**
+ * Darf die laufende Rolle dieses Widget sehen?
+ *
+ * Das Dashboard steht jeder Rolle offen, seine Kacheln zeigen aber Inhalte
+ * anderer Seiten. Bisher sah die Buchhaltung ("keine Projekte, keine
+ * Tickets") hier trotzdem Projekte, Kunden-Feedback, Portal-Uploads und
+ * Tickets samt Namen. Eine Kachel gehoert deshalb zu der Seite, deren
+ * Inhalt sie zeigt, und erscheint nur, wenn diese Seite erlaubt ist.
+ * Kacheln ohne Eintrag sind fuer alle (Anfragen und Kontakte entsprechen
+ * contacts.php, das jede Rolle sieht).
+ */
+function dash_widget_erlaubt(string $id): bool
+{
+    $seite = [
+        'kpi_projects'    => 'tasks.php',
+        'projects'        => 'tasks.php',
+        'portal_activity' => 'tasks.php',
+        'tickets'         => 'tickets.php',
+    ][$id] ?? null;
+    return $seite === null || darf_sehen($seite);
 }
 
 /** Schließt die Kachel: erst den Inhalt, dann das Rasterfeld. */

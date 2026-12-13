@@ -410,14 +410,21 @@ require 'includes/layout_start.php';
     // LOGIK FÜR DAS DETAIL-MODAL
     const viewModal = new bootstrap.Modal(document.getElementById('viewTaskModal'));
     
+    // Status, Kategorie, Kundenname und Meilensteintitel gehen in
+    // innerHTML. Der Kundenname kommt aus dem Portal-Profil, also vom
+    // Kunden selbst - alles wird vorher escaped.
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
     function openTaskModal(task) {
         document.getElementById('vt_title').innerText = task.title;
         
         let badges = '';
         const _sc = {'Offen':'status-offen',<?= tjs('In Bearbeitung') ?>:'status-in-bearbeitung','Erledigt':'status-erledigt','Storniert':'status-storniert'};
-        badges += `<span class="status-badge ${_sc[task.status] || 'status-offen'}">${task.status}</span>`;
-        if(task.category) badges += `<span class="badge border border-primary text-primary">${task.category}</span>`;
-        if(task.client_name) badges += `<span class="badge bg-dark"><i class="bi bi-person"></i> ${task.client_name}</span>`;
+        badges += `<span class="status-badge ${_sc[task.status] || 'status-offen'}">${esc(task.status)}</span>`;
+        if(task.category) badges += `<span class="badge border border-primary text-primary">${esc(task.category)}</span>`;
+        if(task.client_name) badges += `<span class="badge bg-dark"><i class="bi bi-person"></i> ${esc(task.client_name)}</span>`;
         document.getElementById('vt_badges').innerHTML = badges;
 
         document.getElementById('vt_start').innerText = task.start_date && !task.start_date.includes('0000') ? formatDate(task.start_date) : <?= tjs('Nicht gesetzt') ?>;
@@ -442,7 +449,7 @@ require 'includes/layout_start.php';
             task.milestones.forEach(m => {
                 let icon = m.is_completed == 1 ? '<i class="bi bi-check-circle-fill text-success"></i>' : '<i class="bi bi-circle text-muted"></i>';
                 let strike = m.is_completed == 1 ? 'text-decoration-line-through text-muted' : 'text-dark fw-bold';
-                msHtml += `<div class="list-group-item d-flex align-items-center gap-3 py-2 bg-surface"><span style="font-size:1.2rem;">${icon}</span> <span class="${strike}">${m.title}</span></div>`;
+                msHtml += `<div class="list-group-item d-flex align-items-center gap-3 py-2 bg-surface"><span style="font-size:1.2rem;">${icon}</span> <span class="${strike}">${esc(m.title)}</span></div>`;
             });
         } else {
             msHtml = '<div class="list-group-item text-muted small py-3 text-center bg-surface"><?= te('Noch keine Meilensteine angelegt.') ?></div>';

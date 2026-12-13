@@ -7,7 +7,7 @@
  * SCHEMA_VERSION erhöhen. Migrationen laufen genau einmal, in Reihenfolge.
  */
 
-const SCHEMA_VERSION = 25;
+const SCHEMA_VERSION = 26;
 
 /**
  * MySQL-Fehlercodes, die "war schon da" bedeuten. Sie sind kein
@@ -946,6 +946,17 @@ function migrations(): array
             . ' KEY idx_de_document (document_id),'
             . ' CONSTRAINT fk_de_document FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE'
             . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        ],
+
+        // Version 26: Kunden entfernen Tickets nur noch aus ihrer Ansicht.
+        //
+        // "Loeschen" im Portal war ein DELETE auf das Ticket und alle
+        // Notizen - auch die internen (is_public = 0), die der Kunde nie
+        // zu sehen bekommt. Ein Klick des Kunden vernichtete damit Daten
+        // des Verwalters. Jetzt setzt das Portal nur diesen Zeitpunkt;
+        // das Ticket bleibt in tickets.php mit allen Notizen erhalten.
+        26 => [
+            'ALTER TABLE support_tickets ADD COLUMN portal_hidden_at DATETIME DEFAULT NULL',
         ],
     ];
 }

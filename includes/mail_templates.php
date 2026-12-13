@@ -45,7 +45,7 @@ function mail_templates(): array
 
         'portal_access' => [
             'label'   => 'Portal-Zugang',
-            'hint'    => 'Die Einladung mit Zugangslink und QR-Code, versendet aus den Kontakten.',
+            'hint'    => 'Die Einladung mit Zugangslink, versendet aus den Kontakten.',
             'vars'    => ['kunde', 'nachricht', 'firma'],
             'subject' => t('Ihr Zugang zum Projekt-Portal | {{firma}}'),
             'body'    => t("Hallo {{kunde}},\n\n{{nachricht}}"),
@@ -456,5 +456,5 @@ function mail_templates_json(array $keys): string
             'body'    => mail_template_body($k),
         ];
     }
-    return json_encode($out, JSON_HEX_TAG | JSON_HEX_APOS | JSON_UNESCAPED_UNICODE);
+    return json_encode($out, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE);
 }
