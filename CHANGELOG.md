@@ -62,7 +62,10 @@ private history.
 - **Clients can only delete their own uploads.** `portal.php` checked
   project membership only; a hand-built request deleted files delivered by
   the admin or uploaded by another participant, permanently. The delete
-  path is also checked against `uploads/` before `unlink`.
+  path is also checked against `uploads/` before `unlink`. Uploads without
+  an owner count as the client's own only if they are genuine pre-migration-7
+  rows (no uploader name either) and the client is the project's main
+  contact.
 - **Clients hide tickets instead of deleting them (migration 26).**
   "Delete" in the portal removed the ticket together with the admin's
   internal notes. It now sets `support_tickets.portal_hidden_at`; the
@@ -72,7 +75,12 @@ private history.
   could add `http://127.0.0.1:3306` or `http://10.0.0.5` and read status
   and timing back. Only http/https to public IPs are fetched, the resolved
   IP is pinned (`CURLOPT_RESOLVE`, against DNS rebinding), redirects are
-  not followed, and an internal address is refused when added.
+  not followed, and an internal address is refused when added. Hosts must
+  be plain ASCII names or IP literals (no `%`, userinfo, backslash or
+  control characters, where URL parsers disagree), curl gets a URL rebuilt
+  from the checked parts, and the connected IP is checked again. Besides
+  private and reserved ranges, carrier-grade NAT, benchmark, multicast and
+  the IPv6 translation prefixes (NAT64, 6to4, IPv4-mapped) are refused.
 - **The dashboard respects roles.** Accounting ("no projects, no
   tickets") saw projects, client feedback, portal uploads and tickets on
   the dashboard and in `ajax_poll`, and could dismiss portal activity.
@@ -80,6 +88,7 @@ private history.
   (`dash_widget_erlaubt()`); data, counters, the widget menu and the
   poll follow suit. Saving the shared layout keeps the positions of
   widgets the saving role cannot see.
+  The calendar applies the same rule to project deadlines.
 - **CSV exports neutralise formulas.** Cells starting with `=`, `+`, `-`,
   `@`, tab or CR get a leading apostrophe in the finance export, the
   receipt archive and the timesheet (`includes/csv.php`); negative amounts

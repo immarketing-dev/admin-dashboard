@@ -199,7 +199,10 @@ $task_stmt = $pdo->prepare("
 ");
 $task_stmt->execute([$year, $month]);
 $tasks_by_day = [];
-foreach ($task_stmt->fetchAll(PDO::FETCH_ASSOC) as $t) {
+// Projekte nur fuer Rollen, die sie auch sehen duerfen - dieselbe Regel
+// wie bei den Rechnungen unten. Die Buchhaltung bekam hier bisher alle
+// Projekt-Deadlines samt Kundennamen.
+foreach (darf_sehen('tasks.php') ? $task_stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $t) {
     $tasks_by_day[(int)date('j', strtotime($t['deadline']))][] = $t;
 }
 

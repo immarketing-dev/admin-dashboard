@@ -580,13 +580,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Dateien, die wir geliefert hatten, oder die eines anderen
         // Beteiligten - endgueltig, ohne Papierkorb. Die Oberflaeche
         // blendete den Knopf nur aus.
-        // uploaded_by_contact_id IS NULL: Uploads aus der Zeit vor
-        // Migration 7, als ein Projekt genau einen Kunden hatte.
-        $row  = $pdo->prepare("SELECT file_path FROM client_assets
-                                WHERE id=? AND uploaded_by='client'
-                                  AND (uploaded_by_contact_id=? OR uploaded_by_contact_id IS NULL)
-                                  AND task_id IN (SELECT tc.task_id FROM task_contacts tc JOIN tasks t ON t.id = tc.task_id WHERE t.deleted_at IS NULL AND tc.contact_id=?)");
-        $row->execute([$aid, $client['id'], $client['id']]);
+        // Ohne Besitzer (uploaded_by_contact_id IS NULL) nur echte
+        // Altbestaende aus der Zeit vor Migration 7 - erkennbar daran,
+        // dass auch kein Name gespeichert ist -, und nur fuer den
+        // Hauptkunden des Projekts: damals hatte ein Projekt genau einen.
+        $row  = $pdo->prepare("SELECT ca.file_path FROM client_assets ca
+                                JOIN tasks t ON t.id = ca.task_id AND t.deleted_at IS NULL
+                                JOIN task_contacts tc ON tc.task_id = ca.task_id AND tc.contact_id = ?
+                                WHERE ca.id = ? AND ca.uploaded_by = 'client'
+                                  AND (ca.uploaded_by_contact_id = ?
+                                       OR (ca.uploaded_by_contact_id IS NULL AND ca.uploaded_by_name IS NULL
+                                           AND t.contact_id = ?))");
+        $row->execute([$client['id'], $aid, $client['id'], $client['id']]);
         $file = $row->fetch();
         if ($file) {
             // Der Pfad kommt aus der Datenbank; dieselbe Schranke wie in
@@ -1669,7 +1674,11 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
                         <a href="file?type=asset&amp;id=<?= (int)$asset['id'] ?>&amp;token=<?= urlencode($token) ?>" target="_blank" class="text-muted" title="<?= te('Ansehen') ?>"><i class="bi bi-eye small"></i></a>
                       <?php endif; ?>
                       <a href="file?type=asset&amp;id=<?= (int)$asset['id'] ?>&amp;token=<?= urlencode($token) ?>&amp;dl=1" download class="text-primary" title="<?= te('Herunterladen') ?>"><i class="bi bi-download small"></i></a>
-                      <?php if(!$is_admin && ($selbst || !isset($asset['uploaded_by_contact_id']))): ?>
+                      <?php
+                        // Dieselbe Regel wie beim Loeschen auf dem Server.
+                        $_altbestand = !isset($asset['uploaded_by_contact_id']) && !isset($asset['uploaded_by_name'])
+                                     && (int) ($p['contact_id'] ?? 0) === (int) $client['id'];
+                        if(!$is_admin && ($selbst || $_altbestand)): ?>
                       <form method="POST" class="m-0 d-inline" id="del_asset_form_<?= $asset['id'] ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="delete_asset" value="1">
