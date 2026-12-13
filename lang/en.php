@@ -2978,4 +2978,35 @@ return [
         => "View",
     "Ansicht: %s"
         => "View: %s",
+    // Portal-Aktivitaeten: Filter und Mehrfachauswahl
+    "neue Nachricht(en) in der Projekt-Diskussion!"
+        => "new message(s) in the project discussion!",
+    "Nach Kunde filtern"
+        => "Filter by client",
+    "Alle Kunden"
+        => "All clients",
+    "Alle ausblenden"
+        => "Dismiss all",
+    "Keine Einträge für diesen Filter."
+        => "No entries for this filter.",
+    "%s ausblenden"
+        => "Dismiss %s",
+    "%s Einträge als gesehen markieren und ausblenden?"
+        => "Mark %s entries as seen and dismiss them?",
+    "NACHRICHT"
+        => "MESSAGE",
+    "Dateien"
+        => "Files",
+    "Freigaben"
+        => "Approvals",
+    "Feedback"
+        => "Feedback",
+    "Kommentare"
+        => "Comments",
+    "Nachrichten"
+        => "Messages",
+    "Gelöschter Meilenstein"
+        => "Deleted milestone",
+    "Auswählen"
+        => "Select",
 ];

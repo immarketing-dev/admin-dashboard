@@ -32,8 +32,20 @@ private history.
   (`ansicht_tasks` / `ansicht_contacts`), so the server renders the
   right view on first load; `?view=list|cards` overrides it. New
   `includes/view_mode.php`, new `tools/test_contacts_render.php`.
+- **Portal activities: filter, select, dismiss in bulk.** The dashboard
+  tile gets filter buttons per kind (files, approvals, feedback,
+  comments, messages, each with its count) in the style of "Laufende
+  Projekte", a client filter, "Alle auswählen", "N ausblenden" for the
+  selection and "Alle ausblenden" (only what the filter shows). Filter
+  and selection survive the live refresh. Each entry now names who
+  actually wrote it, shows date and time, and jumps straight to its
+  project (`tasks?highlight=<id>`). New
+  `portal_aktivitaeten_ausblenden()`, `tools/test_portal_activity.php`.
 
 ### Security
+- **Portal activity endpoint** (`index?ajax_widget=portal_activity`)
+  answered every role; it now refuses roles without access to projects,
+  like the tile itself.
 - **Stored XSS from the client portal into the projects page.** A client
   chooses the upload's file name. The edit dialog inserted it, and the
   uploader's name, into `innerHTML` unescaped; both are escaped now. The
@@ -106,6 +118,14 @@ private history.
   stay numbers.
 
 ### Fixed
+- **Client activity missing from the dashboard.** The sidebar badge
+  counted entries the portal-activity tile never showed: posts to the
+  project discussion (`project_comments`) were not queried at all;
+  every query required a main contact on the project, so projects with
+  only participants swallowed uploads, approvals, feedback and comments;
+  milestone comments were cut off at 20 and dropped when their milestone
+  had been deleted. The tile, the badge and the live toasts now count
+  the same entries (new toast for project-discussion messages).
 - **Download link after an upload in the edit dialog** pointed directly
   into `uploads/client_assets/`, which `.htaccess` locks. It goes through
   `file.php` now, like every other link.

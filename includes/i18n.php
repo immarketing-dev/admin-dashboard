@@ -335,6 +335,7 @@ function datenwert(string $wert): string
             'BESTÄTIGT'        => t('BESTÄTIGT'),
             'NEUES FEEDBACK'   => t('NEUES FEEDBACK'),
             'KOMMENTAR'        => t('KOMMENTAR'),
+            'NACHRICHT'        => t('NACHRICHT'),
             // Monatsnamen (monatsnamen()). Sie erreichen die Ausgabe
             // in calendar.php, finances.php und tasks.php als Variable.
             'Januar'           => t('Januar'),

@@ -631,6 +631,15 @@ a:focus-visible, button:focus-visible, .btn:focus-visible,
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .portal-activity-dismiss { flex-shrink: 0; }
+.portal-activity-row .pa-check { margin-top: 3px; }
+/* Filterknoepfe der Dashboard-Kacheln (Portal-Aktivitaeten wie
+   "Laufende Projekte"): klein, damit sie in die Titelzeile passen. */
+.dash-filter-btn { font-size: var(--text-2xs); }
+.pa-filter-n { opacity: .75; margin-left: 2px; }
+@media (max-width: 575.98px) {
+    .portal-activity-row { gap: var(--space-2); }
+    .portal-activity-badge { flex-basis: 64px; }
+}
 
 /* Uptime-Monitor */
 .uptime-header { display: flex; align-items: center; font-weight: 600; font-size: var(--text-sm-plus); color: var(--text-strong); min-width: 0; }

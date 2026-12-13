@@ -78,21 +78,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 
     // 2. Portal Aktivitäten ausblenden
+    // Einzeln (Schliessen-Knopf an der Zeile) oder mehrere auf einmal
+    // (Auswahl / "Alle ausblenden"). Beides laeuft ueber dieselbe
+    // Funktion, die Arten und Kennungen selbst prueft.
     if (isset($_POST['dismiss_portal_activity']) && darf_sehen('tasks.php')) {
-        $type = $_POST['activity_type'];
-        $id   = (int)$_POST['activity_id'];
-        if ($type === 'upload')       $pdo->prepare("UPDATE client_assets SET dashboard_seen = 1 WHERE id = ?")->execute([$id]);
-        elseif ($type === 'approval') $pdo->prepare("UPDATE task_milestones SET approval_seen = 1 WHERE id = ?")->execute([$id]);
-        elseif ($type === 'feedback') $pdo->prepare("UPDATE tasks SET feedback_seen = 1 WHERE id = ?")->execute([$id]);
-        elseif ($type === 'ms_comment') {
-            try {
-                $pdo->prepare("UPDATE milestone_comments SET admin_seen = 1 WHERE id = ?")->execute([$id]);
-            } catch (PDOException $e) {
-                // Bleibt die Meldung stehen, klickt der Benutzer sie
-                // wieder und wieder an, ohne zu erfahren warum.
-                error_log('Kommentar ' . $id . ' als gelesen zu markieren schlug fehl: ' . $e->getMessage());
-            }
-        }
+        portal_aktivitaeten_ausblenden($pdo, [
+            (string) ($_POST['activity_type'] ?? '') . ':' . (int) ($_POST['activity_id'] ?? 0),
+        ]);
+    }
+    if (isset($_POST['dismiss_portal_activities']) && darf_sehen('tasks.php')) {
+        $_pa_keys = $_POST['activity_keys'] ?? [];
+        $_pa_n = portal_aktivitaeten_ausblenden($pdo, is_array($_pa_keys) ? $_pa_keys : []);
+        if ($_pa_n > 0) log_event($pdo, 'PORTAL_ACTIVITY_DISMISSED', "$_pa_n Portal-Aktivität(en) ausgeblendet.");
     }
 
     // 3. Monitoring URLs
@@ -185,6 +182,10 @@ if (isset($_GET['ajax_widget'])) {
     header('Cache-Control: no-store, no-cache');
 
     if ($aw === 'portal_activity') {
+        // Dieselbe Schranke wie die Kachel selbst (dash_widget_erlaubt):
+        // ohne Recht auf die Projekte keine Kundenaktivitaeten, auch
+        // nicht ueber den direkten Abruf.
+        if (!dash_widget_erlaubt('portal_activity')) { http_response_code(403); exit(); }
         // Dieselbe Quelle wie beim Seitenaufbau. Vorher stand das
         // Markup hier ein zweites Mal - eine Aenderung an einer der
         // beiden Stellen waere der anderen still davongelaufen, und
@@ -269,14 +270,11 @@ $_darf_tickets  = darf_sehen('tickets.php');
 
 $tickets = !$_darf_tickets ? [] : $pdo->query("SELECT t.*, c.name as contact_name FROM support_tickets t JOIN contacts c ON t.contact_id = c.id WHERE t.status != 'Erledigt' ORDER BY t.created_at ASC")->fetchAll(PDO::FETCH_ASSOC);
 
-$portal_uploads = !$_darf_projekte ? [] : $pdo->query("SELECT ca.*, t.title as task_title, c.name as client_name FROM client_assets ca JOIN tasks t ON ca.task_id = t.id JOIN contacts c ON t.contact_id = c.id WHERE ca.dashboard_seen = 0 AND (ca.uploaded_by IS NULL OR ca.uploaded_by = 'client') ORDER BY ca.uploaded_at DESC")->fetchAll(PDO::FETCH_ASSOC);
-$portal_approvals = !$_darf_projekte ? [] : $pdo->query("SELECT tm.*, t.title as task_title, c.name as client_name FROM task_milestones tm JOIN tasks t ON tm.task_id = t.id JOIN contacts c ON t.contact_id = c.id WHERE tm.approved_at IS NOT NULL AND tm.approval_seen = 0 ORDER BY tm.approved_at DESC")->fetchAll(PDO::FETCH_ASSOC);
-$portal_feedbacks = !$_darf_projekte ? [] : $pdo->query("SELECT t.id, t.title, t.client_feedback, c.name as client_name FROM tasks t JOIN contacts c ON t.contact_id = c.id WHERE t.deleted_at IS NULL AND t.client_feedback IS NOT NULL AND t.client_feedback != '' AND t.feedback_seen = 0")->fetchAll(PDO::FETCH_ASSOC);
-
-$portal_ms_comments = [];
-try {
-    $portal_ms_comments = !$_darf_projekte ? [] : $pdo->query("SELECT mc.id, mc.message, mc.author_name, mc.created_at, tm.title AS ms_title, t.title AS task_title, c.name AS client_name FROM milestone_comments mc JOIN task_milestones tm ON mc.milestone_id = tm.id JOIN tasks t ON tm.task_id = t.id JOIN contacts c ON t.contact_id = c.id WHERE mc.author = 'client' AND mc.admin_seen = 0 ORDER BY mc.created_at DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
-} catch (PDOException $e) { $portal_ms_comments = []; }
+// Portal-Aktivitaeten: eine Quelle fuer Kachel, Zaehler und Toasts
+// (includes/portal_activity.php). Vorher standen hier vier eigene
+// Abfragen, die anders zaehlten als die Kachel anzeigte.
+$_pa        = $_darf_projekte ? portal_aktivitaeten($pdo) : [];
+$_pa_anzahl = portal_aktivitaeten_zaehlen($_pa);
 
 // Anstehende Deadlines (Projekte + Rechnungen, nächste 14 Tage + überfällig)
 // Rechnungen nur fuer Rollen, die die Finanzen sehen duerfen.
@@ -373,10 +371,11 @@ $percent_used = max(0.1, round(($size / (200 * 1024**3)) * 100, 2));
 // Zähler für Toasts
 $count_leads = count($leads);
 $count_tickets = count($tickets);
-$count_uploads = count($portal_uploads);
-$count_approvals = count($portal_approvals);
-$count_feedbacks = count($portal_feedbacks);
-$count_ms_comments = count($portal_ms_comments);
+$count_uploads     = $_pa_anzahl['upload'];
+$count_approvals   = $_pa_anzahl['approval'];
+$count_feedbacks   = $_pa_anzahl['feedback'];
+$count_ms_comments = $_pa_anzahl['ms_comment'];
+$count_pc_comments = $_pa_anzahl['project_comment'];
 
 $page_title   = 'Dashboard';
 $page_heading = 'Übersicht';
@@ -483,6 +482,18 @@ require 'includes/layout_start.php';
                   <span class="align-middle"><?= $count_feedbacks ?> <?= te('neues Kunden-Feedback!') ?></span>
               </div>
               <button type="button" class="btn-close btn-close-dark me-2 m-auto" data-bs-dismiss="toast"></button>
+          </div>
+      </div>
+      <?php endif; ?>
+
+      <?php if($count_pc_comments > 0): ?>
+      <div class="toast align-items-center border-0 mb-2 shadow-lg" style="background:var(--color-primary);color:var(--text-invert);" role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="9500">
+          <div class="d-flex">
+              <div class="toast-body fw-bold">
+                  <i class="bi bi-chat-square-text-fill me-2 fs-5 align-middle"></i>
+                  <span class="align-middle"><?= $count_pc_comments ?> <?= te('neue Nachricht(en) in der Projekt-Diskussion!') ?></span>
+              </div>
+              <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
           </div>
       </div>
       <?php endif; ?>
@@ -620,12 +631,49 @@ require 'includes/layout_start.php';
 
       <?php if (dash_widget_erlaubt('portal_activity')): dash_widget_open('portal_activity'); ?>
             <div class="widget-box widget-accent-left h-100">
-                <div class="widget-title"><span><i class="bi bi-magic"></i> <?= te('Portal Aktivitäten') ?></span></div>
+                <div class="widget-title flex-wrap gap-2">
+                    <span><i class="bi bi-magic"></i> <?= te('Portal Aktivitäten') ?>
+                        <span class="widget-count<?= count($_pa) > 0 ? ' widget-count-primary' : '' ?> ms-1" id="pa_count"><?= count($_pa) ?></span></span>
+                    <?php // Gleiche Optik wie die Filter bei "Laufende Projekte". ?>
+                    <div class="d-flex gap-1 align-items-center flex-wrap" id="pa_filters">
+                        <button type="button" class="btn btn-sm py-0 px-2 btn-primary pa-filter dash-filter-btn" data-art="all"><?= te('Alle') ?></button>
+                        <?php foreach (portal_aktivitaet_arten() as $_art => $_def): ?>
+                            <button type="button" class="btn btn-sm py-0 px-2 btn-outline-secondary pa-filter dash-filter-btn<?= $_pa_anzahl[$_art] > 0 ? '' : ' d-none' ?>"
+                                    data-art="<?= htmlspecialchars($_art) ?>"><?= htmlspecialchars($_def['label']) ?> <span class="pa-filter-n"><?= $_pa_anzahl[$_art] ?></span></button>
+                        <?php endforeach; ?>
+                        <select id="pa_kunde" class="form-select form-select-sm py-0 ms-1 dash-filter-btn w-auto" aria-label="<?= te('Nach Kunde filtern') ?>">
+                            <option value=""><?= te('Alle Kunden') ?></option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Mehrfachauswahl: wie bei den Website-Anfragen -->
+                <div id="pa_bulk_bar" class="d-flex align-items-center justify-content-between gap-2 mb-1 small<?= count($_pa) > 0 ? '' : ' d-none' ?>">
+                    <div class="form-check m-0">
+                        <input class="form-check-input" type="checkbox" id="pa_select_all">
+                        <label class="form-check-label text-muted" for="pa_select_all"><?= te('Alle auswählen') ?></label>
+                    </div>
+                    <div class="d-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="pa_dismiss_selected">
+                            <i class="bi bi-eye-slash me-1" style="pointer-events:none;"></i><span id="pa_dismiss_selected_label"></span>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="pa_dismiss_all">
+                            <i class="bi bi-check2-all me-1" style="pointer-events:none;"></i><span id="pa_dismiss_all_label"><?= te('Alle ausblenden') ?></span>
+                        </button>
+                    </div>
+                </div>
+                <form method="POST" id="pa_bulk_form" class="d-none">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="dismiss_portal_activities" value="1">
+                    <div id="pa_bulk_keys"></div>
+                </form>
+
                 <?php // Markup und Abfragen stehen in includes/portal_activity.php -
                       // dieselbe Quelle, aus der der AJAX-Abruf oben schoepft. ?>
                 <div class="scroll-container" id="portal_activity_body">
-                    <?php portal_aktivitaeten_rendern(portal_aktivitaeten($pdo)); ?>
+                    <?php portal_aktivitaeten_rendern($_pa); ?>
                 </div>
+                <div class="text-muted small text-center py-3 d-none" id="pa_filter_leer"><?= te('Keine Einträge für diesen Filter.') ?></div>
             </div>
       <?php dash_widget_close(); endif; ?>
 
@@ -1103,6 +1151,123 @@ require 'includes/layout_start.php';
     }
     updateLeadsBulkBar();
 
+    // ── Portal-Aktivitäten: Filter + Mehrfachauswahl ──
+    // Wie bei den Anfragen lebt die Auswahl in einer Menge und der Filter
+    // in Variablen: der Live-Abruf zeichnet die Liste alle paar Sekunden
+    // neu, und danach wird beides wieder angewendet (paNachZeichnen).
+    (function () {
+        const body = document.getElementById('portal_activity_body');
+        if (!body) return;
+        const auswahl = new Set();
+        let filterArt = 'all', filterKunde = '';
+        const MSG = {
+            sel:     <?= tjs('%s ausblenden', '{n}') ?>,
+            alle:    <?= tjs('Alle ausblenden') ?>,
+            alleN:   <?= tjs('%s ausblenden', '{n}') ?>,
+            frage:   <?= tjs('%s Einträge als gesehen markieren und ausblenden?', '{n}') ?>
+        };
+        const zeilen   = () => Array.from(body.querySelectorAll('.portal-activity-row'));
+        const sichtbar = () => zeilen().filter(z => !z.classList.contains('d-none'));
+
+        function anwenden() {
+            const alle = zeilen();
+            // Kundenliste aus den Zeilen, Auswahl bleibt erhalten.
+            const sel = document.getElementById('pa_kunde');
+            const kunden = Array.from(new Set(alle.map(z => z.dataset.paKunde).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+            if (filterKunde && !kunden.includes(filterKunde)) filterKunde = '';
+            while (sel.options.length > 1) sel.remove(1);
+            kunden.forEach(k => sel.add(new Option(k, k, false, k === filterKunde)));
+            sel.value = filterKunde;
+            sel.classList.toggle('d-none', kunden.length < 2);
+
+            // Zähler je Art (bezogen auf den Kundenfilter).
+            const n = {};
+            alle.forEach(z => {
+                const passtKunde = !filterKunde || z.dataset.paKunde === filterKunde;
+                if (passtKunde) n[z.dataset.paArt] = (n[z.dataset.paArt] || 0) + 1;
+            });
+            document.querySelectorAll('#pa_filters .pa-filter').forEach(b => {
+                const art = b.dataset.art;
+                if (art !== 'all') {
+                    const c = n[art] || 0;
+                    b.querySelector('.pa-filter-n').textContent = c;
+                    b.classList.toggle('d-none', c === 0 && filterArt !== art);
+                }
+                const aktiv = art === filterArt;
+                b.classList.toggle('btn-primary', aktiv);
+                b.classList.toggle('btn-outline-secondary', !aktiv);
+            });
+
+            const keys = new Set(alle.map(z => z.dataset.paKey));
+            for (const k of Array.from(auswahl)) if (!keys.has(k)) auswahl.delete(k);
+            alle.forEach(z => {
+                const zeigen = (filterArt === 'all' || z.dataset.paArt === filterArt)
+                            && (!filterKunde || z.dataset.paKunde === filterKunde);
+                z.classList.toggle('d-none', !zeigen);
+                // Was der Filter verbirgt, bleibt nicht heimlich ausgewählt.
+                if (!zeigen) auswahl.delete(z.dataset.paKey);
+                const cb = z.querySelector('.pa-check');
+                if (cb) cb.checked = auswahl.has(z.dataset.paKey);
+            });
+
+            const cnt = document.getElementById('pa_count');
+            if (cnt) { cnt.textContent = alle.length; cnt.classList.toggle('widget-count-primary', alle.length > 0); }
+            leiste();
+        }
+
+        function leiste() {
+            const sicht = sichtbar();
+            const n = auswahl.size;
+            document.getElementById('pa_bulk_bar').classList.toggle('d-none', sicht.length === 0);
+            document.getElementById('pa_filter_leer').classList.toggle('d-none', sicht.length > 0 || zeilen().length === 0);
+            const bs = document.getElementById('pa_dismiss_selected');
+            bs.classList.toggle('d-none', n === 0);
+            document.getElementById('pa_dismiss_selected_label').textContent = MSG.sel.replace('{n}', n);
+            const gefiltert = filterArt !== 'all' || filterKunde !== '';
+            document.getElementById('pa_dismiss_all_label').textContent =
+                gefiltert ? MSG.alleN.replace('{n}', sicht.length) : MSG.alle;
+            const all = document.getElementById('pa_select_all');
+            all.checked       = sicht.length > 0 && n === sicht.length;
+            all.indeterminate = n > 0 && n < sicht.length;
+        }
+
+        function absenden(keys) {
+            if (keys.length === 0) return;
+            if (keys.length > 1 && !confirm(MSG.frage.replace('{n}', keys.length))) return;
+            const box = document.getElementById('pa_bulk_keys');
+            box.innerHTML = '';
+            keys.forEach(k => {
+                const inp = document.createElement('input');
+                inp.type = 'hidden'; inp.name = 'activity_keys[]'; inp.value = k;
+                box.appendChild(inp);
+            });
+            document.getElementById('pa_bulk_form').submit();
+        }
+
+        body.addEventListener('change', e => {
+            const cb = e.target.closest('.pa-check');
+            if (!cb) return;
+            if (cb.checked) auswahl.add(cb.value); else auswahl.delete(cb.value);
+            leiste();
+        });
+        document.getElementById('pa_select_all').addEventListener('change', function () {
+            sichtbar().forEach(z => { if (this.checked) auswahl.add(z.dataset.paKey); else auswahl.delete(z.dataset.paKey); });
+            anwenden();
+        });
+        document.getElementById('pa_filters').addEventListener('click', e => {
+            const b = e.target.closest('.pa-filter');
+            if (!b) return;
+            filterArt = b.dataset.art;
+            anwenden();
+        });
+        document.getElementById('pa_kunde').addEventListener('change', function () { filterKunde = this.value; anwenden(); });
+        document.getElementById('pa_dismiss_selected').addEventListener('click', () => absenden(Array.from(auswahl)));
+        document.getElementById('pa_dismiss_all').addEventListener('click', () => absenden(sichtbar().map(z => z.dataset.paKey)));
+
+        window.paNachZeichnen = anwenden;
+        anwenden();
+    })();
+
     // Laufende Projekte: Filter & Sort
     (function () {
         const row = document.getElementById('projRow');
@@ -1180,6 +1345,7 @@ require 'includes/layout_start.php';
             approvals:   <?= $count_approvals ?>,
             feedbacks:   <?= $count_feedbacks ?>,
             ms_comments: <?= $count_ms_comments ?>,
+            pc_comments: <?= $count_pc_comments ?>,
         };
 
         const toastDefs = {
@@ -1188,6 +1354,7 @@ require 'includes/layout_start.php';
             uploads:     { icon: 'bi-cloud-arrow-up-fill', bg: 'bg-info',     tc: 'text-dark',  btn: 'btn-close-dark',  msg: n => n + ' <?= te('neue Datei(en) im Portal!') ?>' },
             approvals:   { icon: 'bi-check-circle-fill',   bg: 'bg-success',  tc: 'text-white', btn: 'btn-close-white', msg: n => n + ' <?= te('abgesegnete(r) Meilenstein(e)!') ?>' },
             feedbacks:   { icon: 'bi-chat-left-text-fill', bg: 'bg-warning',  tc: 'text-dark',  btn: 'btn-close-dark',  msg: n => n + ' <?= te('neues Kunden-Feedback!') ?>' },
+            pc_comments: { icon: 'bi-chat-square-text-fill', bg: '', tc: 'text-white', btn: 'btn-close-white', msg: n => n + ' <?= te('neue Nachricht(en) in der Projekt-Diskussion!') ?>', style: 'background:var(--color-primary);color:var(--text-invert);' },
             ms_comments: { icon: 'bi-chat-dots-fill',      bg: '',            tc: 'text-white', btn: 'btn-close-white', msg: n => n + ' <?= te('neue(r) Meilenstein-Kommentar(e)!') ?>', style: 'background:var(--color-primary);color:var(--text-invert);' },
         };
 
@@ -1355,10 +1522,15 @@ require 'includes/layout_start.php';
             }).join('');
         }
 
-        function pollHtml(widgetId, url) {
+        function pollHtml(widgetId, url, danach) {
             fetch(url, { cache: 'no-store' })
-                .then(r => r.text())
-                .then(html => { const el = document.getElementById(widgetId); if (el) el.innerHTML = html; })
+                .then(r => r.ok ? r.text() : Promise.reject(r.status))
+                .then(html => {
+                    const el = document.getElementById(widgetId);
+                    if (!el) return;
+                    el.innerHTML = html;
+                    if (danach) danach();
+                })
                 .catch(() => {});
         }
 
@@ -1394,7 +1566,7 @@ require 'includes/layout_start.php';
                     try { if (data.termine      !== undefined) renderTermineWidget(data.termine_count || 0, data.termine);       } catch(e) { console.warn('[poll] renderTermine:', e); }
 
                     // Toast-Loop – läuft immer, unabhängig von Widget-Fehlern
-                    for (const key of ['leads','tickets','uploads','approvals','feedbacks','ms_comments']) {
+                    for (const key of ['leads','tickets','uploads','approvals','feedbacks','ms_comments','pc_comments']) {
                         const newVal = data[key] ?? 0;
                         if (newVal > (prev[key] ?? 0)) injectToast(toastDefs[key], newVal);
                         prev[key] = newVal;
@@ -1404,7 +1576,10 @@ require 'includes/layout_start.php';
         }
 
         setInterval(poll, INTERVAL);
-        setInterval(() => pollHtml('portal_activity_body', 'index?ajax_widget=portal_activity'), HTML_INTERVAL);
+        if (document.getElementById('portal_activity_body')) {
+            setInterval(() => pollHtml('portal_activity_body', 'index?ajax_widget=portal_activity',
+                                       () => window.paNachZeichnen && window.paNachZeichnen()), HTML_INTERVAL);
+        }
         setInterval(() => pollHtml('monitor_widget_body',  'index?ajax_widget=monitor'), MON_INTERVAL);
         // Erstabruf sofort: der Seitenaufbau prüft die URLs nicht mehr selbst.
         pollHtml('monitor_widget_body', 'index?ajax_widget=monitor');
