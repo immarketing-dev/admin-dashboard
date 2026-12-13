@@ -2915,4 +2915,26 @@ return [
         => "History",
     "Jeder Eintrag enthält den Hash seines Vorgängers. Eine nachträgliche Änderung würde die Kette unterbrechen."
         => "Each entry contains the hash of its predecessor. A later change would break the chain.",
+
+    // Projektdateien: Vorschau, Auswahl, ZIP (tasks.php)
+    "Keine Dateien gefunden."
+        => "No files found.",
+    "Diese Installation kann keine ZIP-Archive erzeugen (PHP-Erweiterung zip fehlt)."
+        => "This installation cannot create ZIP archives (PHP extension zip is missing).",
+    "Auswahl herunterladen"
+        => "Download selection",
+    "Alle Dateien herunterladen"
+        => "Download all files",
+    "Datei auswählen"
+        => "Select file",
+    "Vorherige Datei"
+        => "Previous file",
+    "Nächste Datei"
+        => "Next file",
+    "In neuem Tab öffnen"
+        => "Open in new tab",
+    "%s ausgewählt"
+        => "%s selected",
+    "Für diesen Dateityp gibt es keine Vorschau."
+        => "There is no preview for this file type.",
 ];

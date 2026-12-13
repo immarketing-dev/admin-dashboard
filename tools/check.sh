@@ -586,6 +586,12 @@ if command -v php >/dev/null 2>&1; then
     echo "BELEGE: $out"
     fail=1
   fi
+  # Projektdateien als ZIP: Kennungen aus der Adresszeile bleiben im
+  # Projekt, Kundennamen legen beim Entpacken keine Verzeichnisse an.
+  if ! out=$(php tools/test_asset_archive.php 2>&1); then
+    echo "PROJEKTDATEIEN: $out"
+    fail=1
+  fi
   # Auswertungen: Altersstufen, Zeitraumgrenzen, Stundensatzaufloesung.
   if ! out=$(php tools/test_reports.php 2>&1); then
     echo "AUSWERTUNG: $out"

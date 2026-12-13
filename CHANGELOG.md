@@ -8,7 +8,33 @@ private history.
 
 ## [Unreleased]
 
+### Added
+- **Project uploads: preview, select, download as ZIP.** On the projects
+  page, the uploads of a project open in a preview window with one click
+  (images, PDF and text inline, others offer the download), with
+  previous/next buttons and arrow keys. Checkboxes select several files;
+  "Alle" downloads every file of the project and the selection button
+  only the chosen ones, each as one ZIP
+  (`tasks?assets_zip=<id>[&ids=…]`, new `includes/asset_archive.php`).
+  IDs from another project are dropped, client file names are sanitised
+  (no `/`, `\`, `..` or control characters, so unpacking cannot create
+  directories), and duplicate names get " (2)" instead of overwriting
+  each other. Without the `zip` extension the files download one after
+  another instead. The preview also works from the edit dialog.
+
+### Security
+- **Stored XSS from the client portal into the projects page.** A client
+  chooses the upload's file name. The edit dialog inserted it, and the
+  uploader's name, into `innerHTML` unescaped; both are escaped now. The
+  edit button also passed the project as JSON in an `onclick` attribute
+  with only `'` encoded, so an `&quot;` in a file name was read back as
+  `"` and ended the JS string. `&`, `"` and `<`/`>` are now encoded too.
+  `tools/test_tasks_render.php` checks both.
+
 ### Fixed
+- **Download link after an upload in the edit dialog** pointed directly
+  into `uploads/client_assets/`, which `.htaccess` locks. It goes through
+  `file.php` now, like every other link.
 - **Documents name the contact person, not only the company.** The
   parties block of every template now shows the company and below it the
   contact's name (new placeholder `{{kunde_ansprechpartner}}`, empty

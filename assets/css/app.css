@@ -1592,3 +1592,38 @@ a:focus-visible, button:focus-visible, .btn:focus-visible,
    Reihe auf einen Blick zeigt, wo es hakte. */
 .uptime-tick-slow    { background: var(--accent-warning); height: 60%; }
 .uptime-tick-offline { background: var(--accent-danger);  height: 100%; }
+/* =========================================
+   PROJEKTDATEIEN (tasks.php)
+   =========================================
+   Auswahl, ZIP-Download und Vorschau der Uploads eines Projekts. */
+.asset-list .scroll-box-sm { max-height: 220px; }
+.asset-toolbar .btn { font-size: var(--text-2xs); }
+.asset-row.is-selected { background: var(--accent-soft) !important; }
+.asset-row .asset-preview-link { font-size: inherit; text-decoration: none; }
+.asset-row .asset-preview-link:hover { text-decoration: underline; }
+.min-w-0 { min-width: 0; }
+
+/* Die Buehne der Vorschau: abgesenkte Flaeche, Inhalt mittig. Die Hoehe
+   haengt am Sichtfeld, damit ein Hochformat-Scan ganz hineinpasst - und
+   ist fest, damit das Fenster beim Blaettern nicht springt. */
+.asset-preview-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 75vh;
+    background: var(--surface-sunken);
+}
+.asset-preview-img {
+    display: block;
+    max-width: 100%;
+    max-height: 75vh;
+    object-fit: contain;
+}
+.asset-preview-frame {
+    display: block;
+    width: 100%;
+    height: 75vh;
+    border: 0;
+    background: var(--surface-card);
+}
+.asset-preview-empty { padding: var(--pad-widget); }
