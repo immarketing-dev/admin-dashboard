@@ -30,6 +30,69 @@ private history.
   with only `'` encoded, so an `&quot;` in a file name was read back as
   `"` and ended the JS string. `&`, `"` and `<`/`>` are now encoded too.
   `tools/test_tasks_render.php` checks both.
+- **The same XSS class everywhere else.** A client sets name and company
+  freely in the portal profile, and the website contact form accepts any
+  lead message; both reached admin pages unescaped:
+  - `finances.php` printed the client name raw in the list.
+  - `index.php` (lead inbox, reachable by any website visitor),
+    `contacts.php`, `finances.php`, `quotes.php`, `calendar.php`,
+    `tickets.php`, `wiki.php`, `settings.php`, `portal.php`: every
+    `json_encode()` meant for HTML now carries
+    `JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP`.
+  - `contacts.php` put the client name into a JS string via
+    `htmlspecialchars()` inside `onclick`; `&#039;` decodes back to `'`.
+  - `finances.php` echoed `month`, `type`, `status` and `period` from the
+    query string raw into links and a form field (reflected XSS);
+    `period` is now a fixed list.
+  - `board.php` and the invoice rows in `tasks.php`/`finances.php` built
+    `innerHTML` from client name, status, category, milestone and
+    project titles without escaping.
+  New `tools/check_attr_escaping.php` catches all three patterns; run
+  against the previous `main` it reports every one of these spots.
+- **PIN hashes and portal tokens left the contacts page.** The edit
+  button carried the whole contact row as JSON, bcrypt PIN hash and portal
+  token included, readable by every role. A four-digit PIN falls to an
+  offline search in minutes, bypassing the five-attempt lockout. The
+  button now carries only the sixteen fields the form uses.
+- **The portal invitation no longer sends the access link to a third
+  party.** The mail embedded a QR image from `api.qrserver.com` with the
+  portal link and token as parameter; every opening of the mail sent the
+  token there. The QR code is gone from the mail (the link button stays);
+  the contacts page still generates one locally for download.
+- **Clients can only delete their own uploads.** `portal.php` checked
+  project membership only; a hand-built request deleted files delivered by
+  the admin or uploaded by another participant, permanently. The delete
+  path is also checked against `uploads/` before `unlink`. Uploads without
+  an owner count as the client's own only if they are genuine pre-migration-7
+  rows (no uploader name either) and the client is the project's main
+  contact.
+- **Clients hide tickets instead of deleting them (migration 26).**
+  "Delete" in the portal removed the ticket together with the admin's
+  internal notes. It now sets `support_tickets.portal_hidden_at`; the
+  ticket stays in `tickets.php` with all notes and a "Removed in portal"
+  badge. A reply by mail brings it back into the portal.
+- **The uptime monitor no longer reaches internal addresses.** Any role
+  could add `http://127.0.0.1:3306` or `http://10.0.0.5` and read status
+  and timing back. Only http/https to public IPs are fetched, the resolved
+  IP is pinned (`CURLOPT_RESOLVE`, against DNS rebinding), redirects are
+  not followed, and an internal address is refused when added. Hosts must
+  be plain ASCII names or IP literals (no `%`, userinfo, backslash or
+  control characters, where URL parsers disagree), curl gets a URL rebuilt
+  from the checked parts, and the connected IP is checked again. Besides
+  private and reserved ranges, carrier-grade NAT, benchmark, multicast and
+  the IPv6 translation prefixes (NAT64, 6to4, IPv4-mapped) are refused.
+- **The dashboard respects roles.** Accounting ("no projects, no
+  tickets") saw projects, client feedback, portal uploads and tickets on
+  the dashboard and in `ajax_poll`, and could dismiss portal activity.
+  Widgets now belong to the page whose content they show
+  (`dash_widget_erlaubt()`); data, counters, the widget menu and the
+  poll follow suit. Saving the shared layout keeps the positions of
+  widgets the saving role cannot see.
+  The calendar applies the same rule to project deadlines.
+- **CSV exports neutralise formulas.** Cells starting with `=`, `+`, `-`,
+  `@`, tab or CR get a leading apostrophe in the finance export, the
+  receipt archive and the timesheet (`includes/csv.php`); negative amounts
+  stay numbers.
 
 ### Fixed
 - **Download link after an upload in the edit dialog** pointed directly

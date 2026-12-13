@@ -310,6 +310,12 @@ if command -v php >/dev/null 2>&1; then
     echo "MIGRATION24: $out"
     fail=1
   fi
+  # Migration 26: Kunden blenden Tickets aus, statt sie samt internen
+  # Notizen zu loeschen.
+  if ! out=$(php tools/test_migration_26.php 2>&1); then
+    echo "MIGRATION26: $out"
+    fail=1
+  fi
   # Wer bekommt Post aus dem Portal - und wer nicht. Ein Fehler darin
   # schickt entweder gar nichts oder an jemanden, der abbestellt hat.
   if ! out=$(php tools/test_portal_notify.php 2>&1); then
@@ -404,6 +410,17 @@ if command -v php >/dev/null 2>&1; then
   # E-Mail, Telefon und Website roh aus, und zwar in einem href.
   if ! out=$(php tools/check_output_escaping.php 2>&1); then
     echo "AUSGABE: $out"
+    fail=1
+  fi
+  # Werte in JavaScript innerhalb von Attributen und Variablen aus der
+  # Adresszeile - die Faelle, die die Pruefung oben nicht sieht.
+  if ! out=$(php tools/check_attr_escaping.php 2>&1); then
+    echo "AUSGABE (Attribute): $out"
+    fail=1
+  fi
+  # CSV-Exporte: keine Formeln aus Kundendaten.
+  if ! out=$(php tools/test_csv.php 2>&1); then
+    echo "CSV: $out"
     fail=1
   fi
   # Gegen einen echten Server, sofern einer bereitsteht. Ohne

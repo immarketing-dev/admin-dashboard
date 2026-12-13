@@ -218,9 +218,14 @@ function ticket_aus_mail(PDO $pdo, array $werte): array
             "INSERT INTO ticket_notes (ticket_id, note, author, is_public) VALUES (?, ?, 'client', 1)"
         )->execute([$kennung, $werte['text']]);
 
-        // Eine Antwort holt das Ticket zurück in die Bearbeitung.
+        // Eine Antwort holt das Ticket zurück in die Bearbeitung - und
+        // zurück ins Portal, falls der Kunde es dort entfernt hatte
+        // (Migration 26): wer wieder schreibt, will die Antwort sehen.
         $pdo->prepare(
             "UPDATE support_tickets SET status = 'Offen' WHERE id = ? AND status = 'Erledigt'"
+        )->execute([$kennung]);
+        $pdo->prepare(
+            'UPDATE support_tickets SET portal_hidden_at = NULL WHERE id = ?'
         )->execute([$kennung]);
 
         log_event($pdo, 'TICKET_MAIL_REPLY', 'Antwort per E-Mail zu Ticket #' . $kennung . ' von ' . $werte['from'] . '.');

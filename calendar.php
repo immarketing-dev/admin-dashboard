@@ -199,7 +199,10 @@ $task_stmt = $pdo->prepare("
 ");
 $task_stmt->execute([$year, $month]);
 $tasks_by_day = [];
-foreach ($task_stmt->fetchAll(PDO::FETCH_ASSOC) as $t) {
+// Projekte nur fuer Rollen, die sie auch sehen duerfen - dieselbe Regel
+// wie bei den Rechnungen unten. Die Buchhaltung bekam hier bisher alle
+// Projekt-Deadlines samt Kundennamen.
+foreach (darf_sehen('tasks.php') ? $task_stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $t) {
     $tasks_by_day[(int)date('j', strtotime($t['deadline']))][] = $t;
 }
 
@@ -682,9 +685,9 @@ require 'includes/layout_start.php';
 
 <script>
 const calData = {
-    tasks:    <?= json_encode($tasks_by_day,    JSON_HEX_TAG|JSON_HEX_APOS) ?>,
-    invoices: <?= json_encode($invoices_by_day, JSON_HEX_TAG|JSON_HEX_APOS) ?>,
-    events:   <?= json_encode($events_by_day,   JSON_HEX_TAG|JSON_HEX_APOS) ?>
+    tasks:    <?= json_encode($tasks_by_day,    JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>,
+    invoices: <?= json_encode($invoices_by_day, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>,
+    events:   <?= json_encode($events_by_day,   JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>
 };
 
 const calYear  = <?= $year ?>;

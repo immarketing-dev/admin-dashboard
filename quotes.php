@@ -689,13 +689,13 @@ require 'includes/layout_start.php';
                             "id"=>$q["id"],"quote_number"=>$q["quote_number"],"total_amount"=>$q["total_amount"],
                             "client"=>($q["contact_name"]?:$q["custom_name"]?:""),"email"=>($q["contact_email"]?:""),
                             "notes"=>$q["notes"]
-                        ], JSON_HEX_TAG|JSON_HEX_APOS), ENT_QUOTES) ?>)'>
+                        ], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP), ENT_QUOTES) ?>)'>
                   <i class="bi bi-envelope-arrow-up"></i>
                 </button>
 
                 <!-- Bearbeiten -->
                 <button type="button" class="btn btn-sm btn-outline-secondary px-2" title="<?= te('Bearbeiten') ?>"
-                        onclick='prepareEditQuote(<?= htmlspecialchars(json_encode($q, JSON_HEX_TAG|JSON_HEX_APOS), ENT_QUOTES) ?>)'><i class="bi bi-pencil-square"></i></button>
+                        onclick='prepareEditQuote(<?= htmlspecialchars(json_encode($q, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP), ENT_QUOTES) ?>)'><i class="bi bi-pencil-square"></i></button>
 
                 <!-- Zu Projekt machen -->
                 <?php $_projekt = angebot_projekt($pdo, (int) $q['id']); ?>

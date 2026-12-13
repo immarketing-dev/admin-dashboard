@@ -537,6 +537,9 @@ CREATE TABLE IF NOT EXISTS support_tickets (
   priority   ENUM('Niedrig','Mittel','Hoch','Kritisch')
                NOT NULL DEFAULT 'Mittel',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  -- Vom Kunden im Portal entfernt (Migration 26). Das Ticket bleibt fuer
+  -- den Verwalter samt internen Notizen erhalten.
+  portal_hidden_at DATETIME DEFAULT NULL,
   KEY idx_tickets_contact (contact_id),
   KEY idx_tickets_status  (status),
   CONSTRAINT fk_tickets_contact FOREIGN KEY (contact_id)
@@ -799,7 +802,7 @@ CREATE TABLE IF NOT EXISTS document_events (
 -- TABLE statements against columns/indexes that already exist - each
 -- one an error-log line. This value must match SCHEMA_VERSION in
 -- includes/migrations.php.
-INSERT INTO settings (k, v) VALUES ('schema_version', '25')
+INSERT INTO settings (k, v) VALUES ('schema_version', '26')
   ON DUPLICATE KEY UPDATE v = VALUES(v);
 
 SET foreign_key_checks = 1;

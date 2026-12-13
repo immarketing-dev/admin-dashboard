@@ -322,7 +322,7 @@ require 'includes/layout_start.php';
               </tr>
             <?php endif; ?>
             <?php foreach ($tickets as $t):
-              $safe_json  = htmlspecialchars(json_encode($t, JSON_HEX_TAG | JSON_HEX_APOS), ENT_QUOTES, 'UTF-8');
+              $safe_json  = htmlspecialchars(json_encode($t, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP), ENT_QUOTES, 'UTF-8');
               $s_class    = 'status-' . strtolower(str_replace(' ', '-', $t['status']));
               $age        = (int)$t['age_days'];
               $is_old     = $age >= 3 && $t['status'] !== 'Erledigt';
@@ -345,6 +345,9 @@ require 'includes/layout_start.php';
                 <span class="fw-bold d-block text-primary" style="cursor:pointer;" onclick='viewTicket(<?= $safe_json ?>)'><?= htmlspecialchars($t['subject']) ?></span>
                 <div class="d-flex align-items-center gap-2 mt-1">
                   <small class="text-muted text-truncate d-inline-block" style="max-width:260px;"><?= htmlspecialchars(mb_strimwidth($t['message'], 0, 100, '…')) ?></small>
+                  <?php if (!empty($t['portal_hidden_at'])): ?>
+                    <span class="badge bg-secondary" title="<?= te('Der Kunde hat das Ticket aus seinem Portal entfernt. Es bleibt hier mit allen Notizen erhalten.') ?>"><i class="bi bi-eye-slash"></i> <?= te('Im Portal entfernt') ?></span>
+                  <?php endif; ?>
                   <?php if ((int)$t['notes_count'] > 0): ?>
                     <span class="badge rounded-pill" style="background:var(--color-primary);font-size:9px;" title="<?= $t['notes_count'] ?> Notiz(en)">
                       <i class="bi bi-chat-dots-fill"></i> <?= $t['notes_count'] ?>

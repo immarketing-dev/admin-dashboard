@@ -78,7 +78,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 
     // 2. Portal Aktivitäten ausblenden
-    if (isset($_POST['dismiss_portal_activity'])) {
+    if (isset($_POST['dismiss_portal_activity']) && darf_sehen('tasks.php')) {
         $type = $_POST['activity_type'];
         $id   = (int)$_POST['activity_id'];
         if ($type === 'upload')       $pdo->prepare("UPDATE client_assets SET dashboard_seen = 1 WHERE id = ?")->execute([$id]);
@@ -101,7 +101,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $link = trim($_POST['url_link']);
             $name = trim($_POST['url_name']);
             if (!preg_match("~^(?:f|ht)tps?://~i", $link)) $link = "https://" . $link;
-            
+
+            // Interne Ziele gar nicht erst aufnehmen - uptime_messen()
+            // ruft sie ohnehin nicht ab (Schutz vor Abtasten des internen
+            // Netzes), aber ein stummer Eintrag mit "Offline" waere
+            // irrefuehrend.
+            if (!demo_mode() && uptime_ziel_erlaubt($link) === null) {
+                log_event($pdo, 'MONITOR_BLOCKED', "URL '$name' abgewiesen: kein oeffentliches http/https-Ziel.");
+                header("Location: index?url_blocked=1"); exit();
+            }
+
             $pdo->prepare("INSERT INTO monitored_urls (url_name, url_link) VALUES (?, ?)")->execute([$name, $link]);
             
             log_event($pdo, 'MONITOR_ADDED', "URL '$name' zum System-Monitor hinzugefügt.");
@@ -252,15 +261,21 @@ if (isset($_GET['ajax_widget'])) {
 // ==========================================
 $leads = $pdo->query("SELECT * FROM leads_inbox ORDER BY created_at ASC")->fetchAll(PDO::FETCH_ASSOC);
 
-$tickets = $pdo->query("SELECT t.*, c.name as contact_name FROM support_tickets t JOIN contacts c ON t.contact_id = c.id WHERE t.status != 'Erledigt' ORDER BY t.created_at ASC")->fetchAll(PDO::FETCH_ASSOC);
+// Was die Rolle sehen darf - dieselbe Zuordnung wie bei den Kacheln
+// (dash_widget_erlaubt). Ohne Recht bleiben die Listen leer, damit auch
+// Zaehler und Hinweise nichts verraten.
+$_darf_projekte = darf_sehen('tasks.php');
+$_darf_tickets  = darf_sehen('tickets.php');
 
-$portal_uploads = $pdo->query("SELECT ca.*, t.title as task_title, c.name as client_name FROM client_assets ca JOIN tasks t ON ca.task_id = t.id JOIN contacts c ON t.contact_id = c.id WHERE ca.dashboard_seen = 0 AND (ca.uploaded_by IS NULL OR ca.uploaded_by = 'client') ORDER BY ca.uploaded_at DESC")->fetchAll(PDO::FETCH_ASSOC);
-$portal_approvals = $pdo->query("SELECT tm.*, t.title as task_title, c.name as client_name FROM task_milestones tm JOIN tasks t ON tm.task_id = t.id JOIN contacts c ON t.contact_id = c.id WHERE tm.approved_at IS NOT NULL AND tm.approval_seen = 0 ORDER BY tm.approved_at DESC")->fetchAll(PDO::FETCH_ASSOC);
-$portal_feedbacks = $pdo->query("SELECT t.id, t.title, t.client_feedback, c.name as client_name FROM tasks t JOIN contacts c ON t.contact_id = c.id WHERE t.deleted_at IS NULL AND t.client_feedback IS NOT NULL AND t.client_feedback != '' AND t.feedback_seen = 0")->fetchAll(PDO::FETCH_ASSOC);
+$tickets = !$_darf_tickets ? [] : $pdo->query("SELECT t.*, c.name as contact_name FROM support_tickets t JOIN contacts c ON t.contact_id = c.id WHERE t.status != 'Erledigt' ORDER BY t.created_at ASC")->fetchAll(PDO::FETCH_ASSOC);
+
+$portal_uploads = !$_darf_projekte ? [] : $pdo->query("SELECT ca.*, t.title as task_title, c.name as client_name FROM client_assets ca JOIN tasks t ON ca.task_id = t.id JOIN contacts c ON t.contact_id = c.id WHERE ca.dashboard_seen = 0 AND (ca.uploaded_by IS NULL OR ca.uploaded_by = 'client') ORDER BY ca.uploaded_at DESC")->fetchAll(PDO::FETCH_ASSOC);
+$portal_approvals = !$_darf_projekte ? [] : $pdo->query("SELECT tm.*, t.title as task_title, c.name as client_name FROM task_milestones tm JOIN tasks t ON tm.task_id = t.id JOIN contacts c ON t.contact_id = c.id WHERE tm.approved_at IS NOT NULL AND tm.approval_seen = 0 ORDER BY tm.approved_at DESC")->fetchAll(PDO::FETCH_ASSOC);
+$portal_feedbacks = !$_darf_projekte ? [] : $pdo->query("SELECT t.id, t.title, t.client_feedback, c.name as client_name FROM tasks t JOIN contacts c ON t.contact_id = c.id WHERE t.deleted_at IS NULL AND t.client_feedback IS NOT NULL AND t.client_feedback != '' AND t.feedback_seen = 0")->fetchAll(PDO::FETCH_ASSOC);
 
 $portal_ms_comments = [];
 try {
-    $portal_ms_comments = $pdo->query("SELECT mc.id, mc.message, mc.author_name, mc.created_at, tm.title AS ms_title, t.title AS task_title, c.name AS client_name FROM milestone_comments mc JOIN task_milestones tm ON mc.milestone_id = tm.id JOIN tasks t ON tm.task_id = t.id JOIN contacts c ON t.contact_id = c.id WHERE mc.author = 'client' AND mc.admin_seen = 0 ORDER BY mc.created_at DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
+    $portal_ms_comments = !$_darf_projekte ? [] : $pdo->query("SELECT mc.id, mc.message, mc.author_name, mc.created_at, tm.title AS ms_title, t.title AS task_title, c.name AS client_name FROM milestone_comments mc JOIN task_milestones tm ON mc.milestone_id = tm.id JOIN tasks t ON tm.task_id = t.id JOIN contacts c ON t.contact_id = c.id WHERE mc.author = 'client' AND mc.admin_seen = 0 ORDER BY mc.created_at DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) { $portal_ms_comments = []; }
 
 // Anstehende Deadlines (Projekte + Rechnungen, nächste 14 Tage + überfällig)
@@ -268,7 +283,7 @@ try {
 $_dl_stmt = $pdo->prepare("
     SELECT 'task' AS item_type, t.id, t.title, t.deadline AS due_date, c.name AS client_name, DATEDIFF(t.deadline, CURDATE()) AS days_left
     FROM tasks t LEFT JOIN contacts c ON t.contact_id = c.id
-    WHERE t.deleted_at IS NULL AND t.status != 'Erledigt' AND t.deadline IS NOT NULL AND t.deadline > '0000-00-00'
+    WHERE ? = 1 AND t.deleted_at IS NULL AND t.status != 'Erledigt' AND t.deadline IS NOT NULL AND t.deadline > '0000-00-00'
       AND t.deadline <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
     UNION ALL
     SELECT 'invoice', f.id, f.title, f.due_date, c.name, DATEDIFF(f.due_date, CURDATE())
@@ -279,7 +294,7 @@ $_dl_stmt = $pdo->prepare("
       AND f.due_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
     ORDER BY due_date ASC LIMIT 12
 ");
-$_dl_stmt->execute([darf_sehen('finances.php') ? 1 : 0]);
+$_dl_stmt->execute([$_darf_projekte ? 1 : 0, darf_sehen('finances.php') ? 1 : 0]);
 $upcoming_deadlines = $_dl_stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Nur die Anzahl wird beim Seitenaufbau gebraucht. Die eigentliche
@@ -287,7 +302,7 @@ $upcoming_deadlines = $_dl_stmt->fetchAll(PDO::FETCH_ASSOC);
 // dem Laden angestoßen wird: ein erreichbarer, aber langsamer Server darf
 // nicht den Aufbau der ganzen Seite aufhalten.
 $monitored_count = (int)$pdo->query("SELECT COUNT(*) FROM monitored_urls")->fetchColumn();
-$open_tasks = $pdo->query("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND status != 'Erledigt'")->fetchColumn();
+$open_tasks = !$_darf_projekte ? 0 : $pdo->query("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND status != 'Erledigt'")->fetchColumn();
 
 // Termine heute & diese Woche
 $today_appointments = [];
@@ -310,7 +325,7 @@ try {
 $total_contacts = $pdo->query("SELECT COUNT(*) FROM contacts WHERE deleted_at IS NULL")->fetchColumn();
 
 // Projekt-Abfrage
-$active_projects = $pdo->query("
+$active_projects = !$_darf_projekte ? [] : $pdo->query("
     SELECT t.id, t.title, t.status, t.deadline, c.name as client_name
     FROM tasks t
     LEFT JOIN contacts c ON t.contact_id = c.id
@@ -372,6 +387,8 @@ $current_page = basename($_SERVER['SCRIPT_NAME']);
 // ersten Bild, ohne dass die Seite nach dem Laden noch einmal umspringt.
 $dash_menu = '';
 foreach (dash_layout()['items'] as $dash_id => $dash_i) {
+    // Kacheln, die die Rolle nicht sieht, stehen auch nicht im Menue.
+    if (!dash_widget_erlaubt($dash_id)) continue;
     $dash_menu .= '<label class="dropdown-item dash-menu-item">'
         . '<input class="form-check-input" type="checkbox" data-dash-toggle="'
         . htmlspecialchars($dash_id, ENT_QUOTES) . '"' . ($dash_i['hidden'] ? '' : ' checked') . '>'
@@ -411,6 +428,17 @@ require 'includes/layout_start.php';
 ?>
 
   <div class="toast-container-dash">
+      <?php if (isset($_GET['url_blocked'])): ?>
+      <div class="toast align-items-center text-bg-danger border-0 mb-2 shadow-lg" role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="9000">
+          <div class="d-flex">
+              <div class="toast-body fw-bold text-white">
+                  <i class="bi bi-shield-exclamation me-2 fs-5 align-middle"></i>
+                  <span class="align-middle"><?= te('Diese Adresse kann nicht überwacht werden: nur öffentlich erreichbare http- und https-Adressen sind erlaubt.') ?></span>
+              </div>
+              <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+          </div>
+      </div>
+      <?php endif; ?>
       <?php if($count_leads > 0): ?>
       <div class="toast align-items-center text-bg-warning border-0 mb-2 shadow-lg" role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="6000">
           <div class="d-flex">
@@ -487,7 +515,7 @@ require 'includes/layout_start.php';
     <div class="grid-stack" id="dashGrid">
 
       <!-- Projekte KPI -->
-      <?php dash_widget_open('kpi_projects'); ?>
+      <?php if (dash_widget_erlaubt('kpi_projects')): dash_widget_open('kpi_projects'); ?>
         <a href="tasks" class="text-decoration-none d-flex h-100">
           <div class="widget-box widget-accent-left w-100 h-100 kpi-mini-card">
             <div class="icon-tile icon-tile-primary kpi-icon"><i class="bi bi-briefcase"></i></div>
@@ -495,7 +523,7 @@ require 'includes/layout_start.php';
             <div class="kpi-label"><?= te('offene Aufgaben') ?></div>
           </div>
         </a>
-      <?php dash_widget_close(); ?>
+      <?php dash_widget_close(); endif; ?>
 
       <!-- CRM KPI -->
       <?php dash_widget_open('kpi_contacts'); ?>
@@ -532,7 +560,7 @@ require 'includes/layout_start.php';
            <?php if(count($leads) > 0): ?>
                <div class="list-group scroll-container">
                  <?php foreach($leads as $lead): ?>
-                   <div class="list-group-item d-flex justify-content-between align-items-center py-2 lead-item" onclick='openLeadModal(<?=json_encode($lead, JSON_HEX_TAG|JSON_HEX_APOS)?>)'>
+                   <div class="list-group-item d-flex justify-content-between align-items-center py-2 lead-item" onclick='openLeadModal(<?=json_encode($lead, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP)?>)'>
                      <input class="form-check-input lead-check me-3 mt-0 flex-shrink-0" type="checkbox" value="<?= (int) $lead['id'] ?>"
                             aria-label="<?= te('Anfrage auswählen') ?>" onclick="event.stopPropagation()" onchange="leadCheckChanged(this)">
                      <div class="flex-grow-1 pe-3 list-row-main">
@@ -555,7 +583,7 @@ require 'includes/layout_start.php';
         </div>
       <?php dash_widget_close(); ?>
 
-      <?php dash_widget_open('tickets'); ?>
+      <?php if (dash_widget_erlaubt('tickets')): dash_widget_open('tickets'); ?>
         <div class="widget-box widget-accent-left h-100">
            <div class="widget-title">
                <span><i class="bi bi-life-preserver"></i> <?= te('Offene Support-Tickets') ?></span>
@@ -588,9 +616,9 @@ require 'includes/layout_start.php';
            <?php endif; ?>
            </div>
         </div>
-      <?php dash_widget_close(); ?>
+      <?php dash_widget_close(); endif; ?>
 
-      <?php dash_widget_open('portal_activity'); ?>
+      <?php if (dash_widget_erlaubt('portal_activity')): dash_widget_open('portal_activity'); ?>
             <div class="widget-box widget-accent-left h-100">
                 <div class="widget-title"><span><i class="bi bi-magic"></i> <?= te('Portal Aktivitäten') ?></span></div>
                 <?php // Markup und Abfragen stehen in includes/portal_activity.php -
@@ -599,7 +627,7 @@ require 'includes/layout_start.php';
                     <?php portal_aktivitaeten_rendern(portal_aktivitaeten($pdo)); ?>
                 </div>
             </div>
-      <?php dash_widget_close(); ?>
+      <?php dash_widget_close(); endif; ?>
 
       <?php dash_widget_open('monitor'); ?>
             <div class="widget-box widget-accent-left">
@@ -719,7 +747,7 @@ require 'includes/layout_start.php';
       <?php dash_widget_close(); ?>
 
 
-      <?php dash_widget_open('projects'); ?>
+      <?php if (dash_widget_erlaubt('projects')): dash_widget_open('projects'); ?>
             <div class="widget-box mt-0 h-100 d-flex flex-column">
                 <div class="widget-title flex-wrap gap-2">
                     <span><i class="bi bi-kanban me-2"></i> <?= te('Laufende Projekte') ?></span>
@@ -789,7 +817,7 @@ require 'includes/layout_start.php';
                     <?php endif; ?>
                 </div>
             </div>
-      <?php dash_widget_close(); ?>
+      <?php dash_widget_close(); endif; ?>
       <?php dash_widget_open('notes'); ?>
             <div class="widget-box mt-0 h-100 d-flex flex-column">
                 <div class="widget-title">

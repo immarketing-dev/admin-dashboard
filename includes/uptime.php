@@ -59,6 +59,148 @@ const UPTIME_LANGSAM_MS = 1500;
  * @param array<int|string, array{url_link: string}> $urls
  * @return array<int|string, array{online: bool, code: int, time: int, error: string}>
  */
+/**
+ * Darf der Monitor diese Adresse abrufen? Liefert Host, Port und die
+ * aufgeloeste IP - oder null.
+ *
+ * Bisher rief der Server jede eingetragene Adresse ab, auch
+ * http://127.0.0.1:3306 oder http://10.0.0.5, und zeigte Statuscode und
+ * Antwortzeit an. Wer eine URL anlegen darf (jede Rolle), konnte damit
+ * das interne Netz des Hosters abtasten. Erlaubt sind jetzt nur http und
+ * https auf oeffentliche Adressen.
+ *
+ * Die IP wird hier aufgeloest und curl per CURLOPT_RESOLVE auf genau
+ * diese festgelegt: sonst koennte ein DNS-Eintrag bei der Pruefung
+ * oeffentlich und beim Abruf intern antworten (DNS-Rebinding).
+ *
+ * @param callable|null $aufloesen Fuer Tests: host => IP-Liste
+ * @return array{host: string, port: int, ip: string}|null
+ */
+function uptime_ziel_erlaubt(string $url, ?callable $aufloesen = null): ?array
+{
+    $url = trim($url);
+    // Steuerzeichen, Leerzeichen und Backslash: hier lesen URL-Parser
+    // unterschiedlich. Was parse_url() als Host sieht, muss genau das
+    // sein, was curl ansteuert - sonst gilt die Pruefung einem anderen
+    // Ziel als der Abruf.
+    if ($url === '' || preg_match('/[\x00-\x20\x7F\\\\]/', $url)) {
+        return null;
+    }
+    $teile = parse_url($url);
+    if (!$teile || empty($teile['host']) || isset($teile['user']) || isset($teile['pass'])) {
+        return null;
+    }
+    $schema = strtolower($teile['scheme'] ?? '');
+    if (!in_array($schema, ['http', 'https'], true)) {
+        return null;
+    }
+    $host = strtolower($teile['host']);
+    $ist_v6 = strlen($host) > 2 && $host[0] === '[' && substr($host, -1) === ']';
+    if ($ist_v6) {
+        $host = substr($host, 1, -1);
+        if (!filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            return null;
+        }
+    } elseif (!filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+        && !preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/', $host)) {
+        // Nur schlichte ASCII-Namen: kein "%", keine Umlaute (IDN bitte
+        // als xn--…), kein Punkt am Ende, kein "localhost" ohne Domain.
+        return null;
+    }
+    $port = isset($teile['port']) ? (int) $teile['port'] : ($schema === 'https' ? 443 : 80);
+    if ($port < 1 || $port > 65535) {
+        return null;
+    }
+
+    if (filter_var($host, FILTER_VALIDATE_IP)) {
+        $ips = [$host];
+    } else {
+        $aufloesen ??= static function (string $h): array {
+            $ips = [];
+            foreach ((array) @dns_get_record($h, DNS_A | DNS_AAAA) as $r) {
+                if (!empty($r['ip']))   $ips[] = $r['ip'];
+                if (!empty($r['ipv6'])) $ips[] = $r['ipv6'];
+            }
+            if (!$ips) {
+                $v4 = @gethostbynamel($h);
+                $ips = $v4 ?: [];
+            }
+            return $ips;
+        };
+        $ips = $aufloesen($host);
+    }
+    if (!$ips) {
+        return null;
+    }
+    // Jede Antwort muss oeffentlich sein - nicht nur die erste.
+    foreach ($ips as $ip) {
+        if (!uptime_ip_oeffentlich((string) $ip)) {
+            return null;
+        }
+    }
+
+    // Die Adresse fuer curl wird aus den geprueften Teilen neu gebaut,
+    // nicht die Eingabe durchgereicht.
+    $netz = $ist_v6 ? '[' . $host . ']' : $host;
+    $abruf = $schema . '://' . $netz . (isset($teile['port']) ? ':' . $port : '')
+           . ($teile['path'] ?? '/') . (isset($teile['query']) ? '?' . $teile['query'] : '');
+
+    return ['host' => $host, 'port' => $port, 'ip' => (string) $ips[0], 'url' => $abruf];
+}
+
+/**
+ * Ist diese IP oeffentlich erreichbar?
+ *
+ * FILTER_FLAG_NO_PRIV_RANGE|NO_RES_RANGE allein laesst Bereiche durch, die
+ * nicht ins oeffentliche Netz fuehren: Carrier-NAT (100.64/10), Benchmark-
+ * Netze (198.18/15), Multicast, und IPv6-Uebersetzungen, hinter denen eine
+ * interne IPv4 steckt (64:ff9b::/96, 2002::/16, ::ffff:0:0/96).
+ * FILTER_FLAG_GLOBAL_RANGE deckt das ab PHP 8.2 ab; das Panel laeuft ab
+ * 8.1, deshalb zusaetzlich die Liste.
+ */
+function uptime_ip_oeffentlich(string $ip): bool
+{
+    $flags = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+    if (defined('FILTER_FLAG_GLOBAL_RANGE')) {
+        $flags |= FILTER_FLAG_GLOBAL_RANGE;
+    }
+    if (!filter_var($ip, FILTER_VALIDATE_IP, $flags)) {
+        return false;
+    }
+    $gesperrt = [
+        '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16',
+        '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24', '192.88.99.0/24', '192.168.0.0/16',
+        '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4',
+        '::/128', '::1/128', '::ffff:0:0/96', '64:ff9b::/96', '64:ff9b:1::/48', '100::/64',
+        '2001::/23', '2001:db8::/32', '2002::/16', 'fc00::/7', 'fe80::/10', 'ff00::/8',
+    ];
+    $bin = inet_pton($ip);
+    if ($bin === false) {
+        return false;
+    }
+    foreach ($gesperrt as $netz) {
+        [$basis, $laenge] = explode('/', $netz);
+        $b = inet_pton($basis);
+        if ($b === false || strlen($b) !== strlen($bin)) {
+            continue;
+        }
+        $laenge = (int) $laenge;
+        $voll   = intdiv($laenge, 8);
+        $rest   = $laenge % 8;
+        if (strncmp($bin, $b, $voll) !== 0) {
+            continue;
+        }
+        if ($rest === 0) {
+            return false;
+        }
+        $maske = (0xFF << (8 - $rest)) & 0xFF;
+        if ((ord($bin[$voll]) & $maske) === (ord($b[$voll]) & $maske)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function uptime_messen(array $urls): array
 {
     if (empty($urls)) {
@@ -85,16 +227,29 @@ function uptime_messen(array $urls): array
     $handles     = [];
     $start_times = [];
 
+    $results = [];
     foreach ($urls as $key => $url_row) {
-        $ch = curl_init($url_row['url_link']);
+        $ziel = uptime_ziel_erlaubt((string) ($url_row['url_link'] ?? ''));
+        if ($ziel === null) {
+            $results[$key] = ['online' => false, 'code' => 0, 'time' => 0,
+                              'error' => 'Adresse nicht erlaubt (nur oeffentliche http/https-Ziele)'];
+            continue;
+        }
+        $ch = curl_init($ziel['url']);
+        $ip = strpos($ziel['ip'], ':') !== false ? '[' . $ziel['ip'] . ']' : $ziel['ip'];
         curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_NOBODY         => true,
-            CURLOPT_TIMEOUT        => 6,
-            CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_USERAGENT      => 'Mozilla/5.0 AdminMonitor/1.0',
+            CURLOPT_RETURNTRANSFER  => true,
+            CURLOPT_NOBODY          => true,
+            CURLOPT_TIMEOUT         => 6,
+            CURLOPT_CONNECTTIMEOUT  => 4,
+            // Keine Weiterleitungen: ein 301 auf eine interne Adresse
+            // ginge sonst an der Pruefung oben vorbei. 3xx gilt
+            // weiterhin als erreichbar (siehe unten).
+            CURLOPT_FOLLOWLOCATION  => false,
+            CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_RESOLVE         => [$ziel['host'] . ':' . $ziel['port'] . ':' . $ip],
+            CURLOPT_SSL_VERIFYPEER  => false,
+            CURLOPT_USERAGENT       => 'Mozilla/5.0 AdminMonitor/1.0',
         ]);
         $start_times[$key] = microtime(true);
         $handles[$key]     = $ch;
@@ -107,10 +262,16 @@ function uptime_messen(array $urls): array
         curl_multi_select($mh, 0.1);
     } while ($running > 0);
 
-    $results = [];
     foreach ($handles as $key => $ch) {
         $code      = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err       = curl_error($ch);
+        // Zweiter Riegel: mit welcher Adresse wurde tatsaechlich
+        // gesprochen? Weicht sie ab, zaehlt die Antwort nicht.
+        $verbunden = (string) curl_getinfo($ch, CURLINFO_PRIMARY_IP);
+        if ($verbunden !== '' && !uptime_ip_oeffentlich($verbunden)) {
+            $code = 0;
+            $err  = 'Adresse nicht erlaubt';
+        }
         $time_ms   = round((microtime(true) - $start_times[$key]) * 1000);
         $is_online = ($code >= 200 && $code < 400);
 

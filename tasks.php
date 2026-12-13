@@ -916,7 +916,7 @@ require 'includes/layout_start.php';
                         ?>
                         <?php if($task['contact_name']): ?>
                             <span role="button" data-bs-toggle="modal" data-bs-target="#membersModal"
-                                  onclick='openMembers(<?= (int)$task["id"] ?>, <?= json_encode($task["title"], JSON_HEX_TAG|JSON_HEX_APOS) ?>, "contacts")'
+                                  onclick='openMembers(<?= (int)$task["id"] ?>, <?= json_encode($task["title"], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, "contacts")'
                                   title="<?= htmlspecialchars($mitglieder_tip) ?>">
                               <i class="bi bi-person"></i> <?=htmlspecialchars((string) $task['contact_name'])?><?php
                                 if ($weitere > 0) echo ' <span class="badge rounded-pill bg-subtle text-strong-c" style="font-size:var(--text-2xs);">+' . $weitere
@@ -925,14 +925,14 @@ require 'includes/layout_start.php';
                             </span>
                         <?php else: ?>
                             <span role="button" class="text-muted" data-bs-toggle="modal" data-bs-target="#membersModal"
-                                  onclick='openMembers(<?= (int)$task["id"] ?>, <?= json_encode($task["title"], JSON_HEX_TAG|JSON_HEX_APOS) ?>, "contacts")'>
+                                  onclick='openMembers(<?= (int)$task["id"] ?>, <?= json_encode($task["title"], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, "contacts")'>
                               <i class="bi bi-person-plus"></i> <?= te('Beteiligte') ?>
                             </span>
                         <?php endif; ?>
 
                         <?php $zust = $task_users[$task['id']] ?? []; ?>
                         <span role="button" class="assignees" data-bs-toggle="modal" data-bs-target="#membersModal"
-                              onclick='openMembers(<?= (int)$task["id"] ?>, <?= json_encode($task["title"], JSON_HEX_TAG|JSON_HEX_APOS) ?>, "users")'
+                              onclick='openMembers(<?= (int)$task["id"] ?>, <?= json_encode($task["title"], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, "users")'
                               title="<?= htmlspecialchars($zust ? t('Zuständig: %s', implode(', ', array_column($zust, 'name'))) : t('Niemand zuständig')) ?>">
                           <?php if(!$zust): ?>
                             <i class="bi bi-person-badge"></i> <span class="text-muted"><?= te('Zuständig') ?></span>
@@ -1954,7 +1954,9 @@ require 'includes/layout_start.php';
     function addInvoiceRow(desc = '', qty = 1, price = 60) {
       const container = document.getElementById('invoice-items-container');
       const row = document.createElement('div'); row.className = 'row g-2 mb-2 pb-2 border-bottom inv-item-row';
-      row.innerHTML = `<div class="col-7"><input type="text" name="item_desc[]" class="form-control form-control-sm" value="${desc}"></div><div class="col-2"><input type="number" step="0.01" name="item_qty[]" class="form-control form-control-sm inv-qty" value="${qty}" oninput="calcInv()"></div><div class="col-2"><input type="number" step="0.01" name="item_price[]" class="form-control form-control-sm inv-price" value="${price}" oninput="calcInv()"></div><div class="col-1"><button type="button" class="btn btn-sm btn-danger" onclick='this.parentElement.parentElement.remove(); calcInv();'>X</button></div>`;
+      // Die Beschreibung kommt u. a. aus dem Projekttitel - escaped,
+      // bevor sie in innerHTML geht.
+      row.innerHTML = `<div class="col-7"><input type="text" name="item_desc[]" class="form-control form-control-sm" value="${escHtml(desc)}"></div><div class="col-2"><input type="number" step="0.01" name="item_qty[]" class="form-control form-control-sm inv-qty" value="${escHtml(qty)}" oninput="calcInv()"></div><div class="col-2"><input type="number" step="0.01" name="item_price[]" class="form-control form-control-sm inv-price" value="${escHtml(price)}" oninput="calcInv()"></div><div class="col-1"><button type="button" class="btn btn-sm btn-danger" onclick='this.parentElement.parentElement.remove(); calcInv();'>X</button></div>`;
       container.appendChild(row);
       calcInv();
     }
@@ -2155,9 +2157,9 @@ require 'includes/layout_start.php';
   /* Beteiligte, Zustaendige und Verknuepfungen stehen bereits im
      Seitenquelltext - die Fenster bauen ihre Listen daraus, ohne
      weitere Anfrage. */
-  const TASK_MEMBERS = <?= json_encode($task_members, JSON_HEX_TAG|JSON_HEX_APOS) ?>;
-  const TASK_USERS   = <?= json_encode($task_users,   JSON_HEX_TAG|JSON_HEX_APOS) ?>;
-  const TASK_LINKS   = <?= json_encode($task_links,   JSON_HEX_TAG|JSON_HEX_APOS) ?>;
+  const TASK_MEMBERS = <?= json_encode($task_members, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>;
+  const TASK_USERS   = <?= json_encode($task_users,   JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>;
+  const TASK_LINKS   = <?= json_encode($task_links,   JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>;
 
   /**
    * Setzt in einer Auswahlliste die Haken und sperrt den Hauptkontakt

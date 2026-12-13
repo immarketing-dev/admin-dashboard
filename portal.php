@@ -464,7 +464,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Content-Type: application/json');
         $tid  = (int)($_POST['ticket_id'] ?? 0);
         $prio = in_array($_POST['priority'] ?? '', ['Niedrig','Mittel','Hoch','Kritisch']) ? $_POST['priority'] : 'Mittel';
-        $chk  = $pdo->prepare("SELECT id FROM support_tickets WHERE id=? AND contact_id=?");
+        $chk  = $pdo->prepare("SELECT id FROM support_tickets WHERE id=? AND contact_id=? AND portal_hidden_at IS NULL");
         $chk->execute([$tid, $client['id']]);
         if (!$chk->fetch()) { echo json_encode(['ok' => false]); exit(); }
         $pdo->prepare("UPDATE support_tickets SET priority=? WHERE id=?")->execute([$prio, $tid]);
@@ -476,7 +476,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Ticket als Erledigt markieren (Kunde)
     if (isset($_POST['action']) && $_POST['action'] === 'close_ticket') {
         $tid = (int)($_POST['ticket_id'] ?? 0);
-        $chk = $pdo->prepare("SELECT id FROM support_tickets WHERE id=? AND contact_id=?");
+        $chk = $pdo->prepare("SELECT id FROM support_tickets WHERE id=? AND contact_id=? AND portal_hidden_at IS NULL");
         $chk->execute([$tid, $client['id']]);
         if ($chk->fetch()) {
             $pdo->prepare("UPDATE support_tickets SET status='Erledigt' WHERE id=?")->execute([$tid]);
@@ -488,12 +488,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Ticket löschen (Kunde)
     if (isset($_POST['action']) && $_POST['action'] === 'delete_portal_ticket') {
         $tid = (int)($_POST['ticket_id'] ?? 0);
-        $chk = $pdo->prepare("SELECT id FROM support_tickets WHERE id=? AND contact_id=?");
+        $chk = $pdo->prepare("SELECT id FROM support_tickets WHERE id=? AND contact_id=? AND portal_hidden_at IS NULL");
         $chk->execute([$tid, $client['id']]);
         if ($chk->fetch()) {
-            $pdo->prepare("DELETE FROM ticket_notes WHERE ticket_id=?")->execute([$tid]);
-            $pdo->prepare("DELETE FROM support_tickets WHERE id=?")->execute([$tid]);
-            log_event($pdo, 'PORTAL_TICKET_DELETE', "Kunde {$client['name']} löschte Ticket #$tid");
+            // Nur aus der Ansicht des Kunden nehmen, nicht loeschen: an dem
+            // Ticket haengen auch interne Notizen (is_public = 0), die dem
+            // Verwalter gehoeren. Bisher vernichtete ein Klick im Portal
+            // sie mit. Siehe Migration 26.
+            $pdo->prepare("UPDATE support_tickets SET portal_hidden_at = NOW(), status = 'Erledigt' WHERE id=?")->execute([$tid]);
+            log_event($pdo, 'PORTAL_TICKET_DELETE', "Kunde {$client['name']} entfernte Ticket #$tid aus dem Portal");
         }
         header("Location: portal?token=$token&msg=ticket_deleted#support"); exit();
     }
@@ -502,7 +505,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['action']) && $_POST['action'] === 'add_ticket_reply') {
         $tid   = (int)($_POST['ticket_id'] ?? 0);
         $reply = trim($_POST['reply'] ?? '');
-        $chk   = $pdo->prepare("SELECT id FROM support_tickets WHERE id=? AND contact_id=?");
+        $chk   = $pdo->prepare("SELECT id FROM support_tickets WHERE id=? AND contact_id=? AND portal_hidden_at IS NULL");
         $chk->execute([$tid, $client['id']]);
         if ($chk->fetch() && $reply !== '') {
             $pdo->prepare("INSERT INTO ticket_notes (ticket_id, note, author, is_public) VALUES (?, ?, 'client', 1)")
@@ -572,11 +575,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Asset löschen
     if (isset($_POST['delete_asset'])) {
         $aid  = (int)$_POST['asset_id'];
-        $row  = $pdo->prepare("SELECT file_path FROM client_assets WHERE id=? AND task_id IN (SELECT tc.task_id FROM task_contacts tc JOIN tasks t ON t.id = tc.task_id WHERE t.deleted_at IS NULL AND tc.contact_id=?)");
-        $row->execute([$aid, $client['id']]);
+        // Nur eigene Uploads. Bisher genuegte die Projektzugehoerigkeit:
+        // mit einer selbst gebauten Anfrage loeschte ein Kunde auch die
+        // Dateien, die wir geliefert hatten, oder die eines anderen
+        // Beteiligten - endgueltig, ohne Papierkorb. Die Oberflaeche
+        // blendete den Knopf nur aus.
+        // Ohne Besitzer (uploaded_by_contact_id IS NULL) nur echte
+        // Altbestaende aus der Zeit vor Migration 7 - erkennbar daran,
+        // dass auch kein Name gespeichert ist -, und nur fuer den
+        // Hauptkunden des Projekts: damals hatte ein Projekt genau einen.
+        $row  = $pdo->prepare("SELECT ca.file_path FROM client_assets ca
+                                JOIN tasks t ON t.id = ca.task_id AND t.deleted_at IS NULL
+                                JOIN task_contacts tc ON tc.task_id = ca.task_id AND tc.contact_id = ?
+                                WHERE ca.id = ? AND ca.uploaded_by = 'client'
+                                  AND (ca.uploaded_by_contact_id = ?
+                                       OR (ca.uploaded_by_contact_id IS NULL AND ca.uploaded_by_name IS NULL
+                                           AND t.contact_id = ?))");
+        $row->execute([$client['id'], $aid, $client['id'], $client['id']]);
         $file = $row->fetch();
         if ($file) {
-            @unlink($file['file_path']);
+            // Der Pfad kommt aus der Datenbank; dieselbe Schranke wie in
+            // file.php, bevor damit eine Datei entfernt wird.
+            require_once __DIR__ . '/includes/file_access.php';
+            if (datei_pfad_erlaubt((string) $file['file_path'])) {
+                @unlink(__DIR__ . '/' . str_replace('\\', '/', (string) $file['file_path']));
+            }
             $pdo->prepare("DELETE FROM client_assets WHERE id=?")->execute([$aid]);
             log_event($pdo, 'PORTAL_DELETE', "Kunde {$client['name']} löschte Datei.");
         }
@@ -848,7 +871,7 @@ $bezahlt_je_rechnung = zahlung_summen($pdo, array_column($invoices, 'id'));
 
 $tickets_stmt = $pdo->prepare("SELECT t.*,
     (SELECT COUNT(*) FROM ticket_notes tn WHERE tn.ticket_id=t.id AND tn.is_public=1) AS reply_count
-    FROM support_tickets t WHERE t.contact_id=? ORDER BY t.created_at DESC");
+    FROM support_tickets t WHERE t.contact_id=? AND t.portal_hidden_at IS NULL ORDER BY t.created_at DESC");
 $tickets_stmt->execute([$client['id']]);
 $tickets = $tickets_stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -1312,7 +1335,7 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
             'ticket_created'  => t('Ihre Anfrage wurde gesendet!'),
             'reply_sent'      => t('Ihre Antwort wurde gesendet!'),
             'ticket_closed'   => t('Ticket als erledigt markiert.'),
-            'ticket_deleted'  => t('Ticket wurde gelöscht.'),
+            'ticket_deleted'  => t('Ticket wurde aus Ihrer Übersicht entfernt.'),
             'profile_updated' => t('Ihre Daten wurden aktualisiert!'),
             'quote_accepted'  => t('Vielen Dank! Wir haben Ihre Zusage erhalten.'),
             'quote_rejected'  => t('Ihre Absage ist angekommen. Vielen Dank für die Rückmeldung.'),
@@ -1651,7 +1674,11 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
                         <a href="file?type=asset&amp;id=<?= (int)$asset['id'] ?>&amp;token=<?= urlencode($token) ?>" target="_blank" class="text-muted" title="<?= te('Ansehen') ?>"><i class="bi bi-eye small"></i></a>
                       <?php endif; ?>
                       <a href="file?type=asset&amp;id=<?= (int)$asset['id'] ?>&amp;token=<?= urlencode($token) ?>&amp;dl=1" download class="text-primary" title="<?= te('Herunterladen') ?>"><i class="bi bi-download small"></i></a>
-                      <?php if(!$is_admin): ?>
+                      <?php
+                        // Dieselbe Regel wie beim Loeschen auf dem Server.
+                        $_altbestand = !isset($asset['uploaded_by_contact_id']) && !isset($asset['uploaded_by_name'])
+                                     && (int) ($p['contact_id'] ?? 0) === (int) $client['id'];
+                        if(!$is_admin && ($selbst || $_altbestand)): ?>
                       <form method="POST" class="m-0 d-inline" id="del_asset_form_<?= $asset['id'] ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="delete_asset" value="1">
@@ -2355,7 +2382,7 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
                         </button>
                       </form>
                       <?php endif; ?>
-                      <form method="POST" onsubmit="return confirm('Ticket und alle Nachrichten endgültig löschen?')">
+                      <form method="POST" onsubmit="return confirm(<?= htmlspecialchars(tjs('Ticket aus Ihrer Übersicht entfernen?'), ENT_QUOTES) ?>)">
     <?= csrf_field() ?>
                         <input type="hidden" name="action" value="delete_portal_ticket">
                         <input type="hidden" name="ticket_id" value="<?= $t['id'] ?>">
@@ -2391,7 +2418,7 @@ $is_partner = ($client['contact_type'] === 'Geschäftspartner');
         <div class="section-label mt-3"><?= htmlspecialchars($cat) ?></div>
         <div class="row g-3 mb-2">
           <?php foreach($items as $wa):
-            $safe_art = htmlspecialchars(json_encode($wa, JSON_HEX_TAG|JSON_HEX_APOS), ENT_QUOTES, 'UTF-8');
+            $safe_art = htmlspecialchars(json_encode($wa, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP), ENT_QUOTES, 'UTF-8');
             $att_count = count($wa['attachments'] ?? []);
           ?>
           <div class="col-md-6 col-lg-4">
