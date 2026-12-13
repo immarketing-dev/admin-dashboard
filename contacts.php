@@ -16,6 +16,7 @@ require_once __DIR__ . '/includes/mail_log.php';
 require_once 'includes/mail_templates.php';
 require_once 'includes/auth.php';
 require_once 'includes/filter_state.php';
+require_once 'includes/view_mode.php';
 
 // ==========================================
 // AKTIONEN VERARBEITEN & LOGGEN
@@ -220,10 +221,12 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $contacts = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+$ansicht = ansicht_lesen('contacts');
+
 $page_title   = 'Kontakte';
 $page_heading = 'CRM & Kontakte';
 $current_page = basename($_SERVER['SCRIPT_NAME']);
-$header_actions = '<button class="btn btn-primary btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#addContactModal" onclick="prepareAdd()"><i class="bi bi-person-plus-fill"></i> ' . te('Neu anlegen') . '</button>';
+$header_actions = ansicht_umschalter('contacts', $ansicht) . ' <button class="btn btn-primary btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#addContactModal" onclick="prepareAdd()"><i class="bi bi-person-plus-fill"></i> ' . te('Neu anlegen') . '</button>';
 // QR-Code-Bibliothek wird nur hier gebraucht, daher hier statt in head.php.
 $extra_head = '<script src="' . asset('assets/vendor/qrcode/qrcode.min.js') . '"
         integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU"
@@ -262,6 +265,93 @@ require 'includes/layout_start.php';
           </div>
       <?php endif; ?>
 
+      <?php if ($ansicht === 'list' && count($contacts) > 0): ?>
+        <div class="col-12 mb-4">
+          <div class="card list-view shadow-sm">
+            <div class="table-responsive">
+              <table class="table list-table align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th><?= te('Name') ?></th>
+                    <th class="d-none d-md-table-cell"><?= te('Typ') ?></th>
+                    <th class="d-none d-lg-table-cell"><?= te('E-Mail') ?></th>
+                    <th class="d-none d-lg-table-cell"><?= te('Telefon') ?></th>
+                    <th class="d-none d-xl-table-cell"><?= te('Ort') ?></th>
+                    <th><?= te('Portal') ?></th>
+                    <th class="text-end"><?= te('Aktionen') ?></th>
+                  </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($contacts as $c):
+                    // Gleiche Auswahl wie in der Kartenansicht: kein PIN-Hash,
+                    // kein Token im Quelltext.
+                    $_c_edit = array_intersect_key($c, array_flip(['id', 'name', 'company', 'email', 'phone', 'website',
+                        'street', 'zip', 'city', 'country', 'contact_type', 'source', 'notes', 'hourly_rate', 'vat_id', 'language']));
+                    $ct = $c['contact_type'] ?: 'Interessent';
+                    if ($ct === 'Kunde') $ct_class = 'border-success text-success';
+                    elseif ($ct === 'Geschäftspartner') $ct_class = 'border-warning text-warning';
+                    else $ct_class = 'border-primary text-primary';
+                    $_ort = trim(($c['zip'] ?? '') . ' ' . ($c['city'] ?? ''));
+                ?>
+                  <tr id="contact-<?= (int) $c['id'] ?>">
+                    <td>
+                      <div class="d-flex align-items-center gap-2">
+                        <div class="contact-avatar contact-avatar-sm"><?= htmlspecialchars(strtoupper(substr($c['name'], 0, 1))) ?></div>
+                        <div class="list-name-cell">
+                          <button type="button" class="btn btn-link p-0 fw-bold text-start list-title" onclick='openEditModal(<?= json_encode($_c_edit, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>)'><?= htmlspecialchars($c['name']) ?></button>
+                          <?php if (!empty($c['company'])): ?>
+                            <small class="d-block text-muted"><?= htmlspecialchars($c['company']) ?></small>
+                          <?php endif; ?>
+                          <span class="badge bg-subtle border <?= $ct_class ?> d-md-none mt-1"><?= htmlspecialchars($ct) ?></span>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="d-none d-md-table-cell"><span class="badge bg-subtle border <?= $ct_class ?>"><?= htmlspecialchars($ct) ?></span></td>
+                    <td class="d-none d-lg-table-cell text-truncate list-mail-cell">
+                      <?php if (!empty($c['email'])): ?>
+                        <a href="mailto:<?= htmlspecialchars($c['email']) ?>" class="text-decoration-none"><?= htmlspecialchars($c['email']) ?></a>
+                      <?php else: ?><span class="text-muted">–</span><?php endif; ?>
+                    </td>
+                    <td class="d-none d-lg-table-cell text-nowrap">
+                      <?php if (!empty($c['phone'])): ?>
+                        <a href="tel:<?= htmlspecialchars($c['phone']) ?>" class="text-decoration-none"><?= htmlspecialchars($c['phone']) ?></a>
+                      <?php else: ?><span class="text-muted">–</span><?php endif; ?>
+                    </td>
+                    <td class="d-none d-xl-table-cell text-muted"><?= $_ort !== '' ? htmlspecialchars($_ort) : '–' ?></td>
+                    <td>
+                      <?php if (empty($c['portal_token'])): ?>
+                        <form method="POST" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="generate_token"><input type="hidden" name="contact_id" value="<?= (int) $c['id'] ?>"><button type="submit" class="btn btn-sm btn-outline-primary text-nowrap" title="<?= te('Portal erstellen') ?>"><i class="bi bi-plus-lg"></i><span class="d-none d-sm-inline"> <?= te('Portal erstellen') ?></span></button></form>
+                      <?php else:
+                          $magic_url = portal_link((string) $c['portal_token']); ?>
+                        <div class="btn-group btn-group-sm">
+                          <button type="button" class="btn btn-outline-success" onclick='navigator.clipboard.writeText(<?= json_encode($magic_url, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>).then(()=>alert("Kopiert!"))' title="<?= te('Link kopieren') ?>" aria-label="<?= te('Link kopieren') ?>"><i class="bi bi-clipboard"></i></button>
+                          <button type="button" class="btn btn-outline-info" onclick='openQR(<?= json_encode($magic_url, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, <?= (int) $c['id'] ?>, <?= json_encode((string) $c['name'], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>)' data-bs-toggle="modal" data-bs-target="#qrModal" title="<?= te('QR & Mail') ?>" aria-label="<?= te('QR & Mail') ?>"><i class="bi bi-qr-code-scan"></i></button>
+                        </div>
+                      <?php endif; ?>
+                    </td>
+                    <td class="text-end text-nowrap">
+                      <button type="button" class="btn-icon" onclick='openEditModal(<?= json_encode($_c_edit, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>)' title="<?= te('Bearbeiten') ?>" aria-label="<?= te('Bearbeiten') ?>"><i class="bi bi-pencil-square"></i></button>
+                      <form method="POST" class="d-inline">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="gdpr_export">
+                        <input type="hidden" name="contact_id" value="<?= (int) $c['id'] ?>">
+                        <button type="submit" class="btn-icon" title="<?= te('Datenauskunft') ?>" aria-label="<?= te('Datenauskunft') ?>"><i class="bi bi-file-earmark-arrow-down"></i></button>
+                      </form>
+                      <form method="POST" class="d-inline" id="del_form_<?= (int) $c['id'] ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="delete_contact">
+                        <input type="hidden" name="contact_id" value="<?= (int) $c['id'] ?>">
+                        <button type="button" class="btn-icon text-danger" data-confirmed="0" onclick="confirmDelete(this, <?= (int) $c['id'] ?>)" title="<?= te('Löschen') ?>" aria-label="<?= te('Löschen') ?>"><i class="bi bi-trash3-fill"></i></button>
+                      </form>
+                    </td>
+                  </tr>
+                <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      <?php else: ?>
       <?php foreach($contacts as $c): ?>
           <div class="col-lg-4 col-md-6 mb-4">
             <div class="contact-card shadow-sm">
@@ -376,6 +466,7 @@ require 'includes/layout_start.php';
             </div>
           </div>
       <?php endforeach; ?>
+      <?php endif; /* Ende Karten-/Listenansicht */ ?>
     </div>
 
   <div class="modal fade" id="addContactModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">

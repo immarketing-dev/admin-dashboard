@@ -17,6 +17,7 @@ require_once 'includes/task_links.php';
 require_once 'includes/portal_notify.php';
 require_once 'includes/users.php';
 require_once 'includes/upload_helper.php';
+require_once 'includes/view_mode.php';
 
 /**
  * Erreichbarkeit der Kundenwebsites - fuer den Punkt neben dem
@@ -475,6 +476,8 @@ $search_query = isset($_GET['q']) ? trim($_GET['q']) : '';
 $filter_status = isset($_GET['status']) ? $_GET['status'] : 'all';
 $filter_category = isset($_GET['category']) ? $_GET['category'] : 'all';
 $filter_contact = isset($_GET['contact']) ? $_GET['contact'] : 'all';
+// Karten oder Liste - vor jeder Ausgabe, weil die Wahl als Cookie gespeichert wird.
+$ansicht = ansicht_lesen('tasks');
 $sort_by = isset($_GET['sort']) ? $_GET['sort'] : 'deadline_asc';
 $filter_month = isset($_GET['start_month']) ? $_GET['start_month'] : 'all'; 
 $filter_created = isset($_GET['created']) ? $_GET['created'] : 'all'; 
@@ -731,7 +734,8 @@ $page_title   = 'Aufgaben & Projekte';
 $page_heading = 'Projekte & Aufgaben';
 $current_page = basename($_SERVER['SCRIPT_NAME']);
 $header_actions = '
-      <div class="d-flex gap-2">
+      <div class="d-flex gap-2 align-items-center">
+          ' . ansicht_umschalter('tasks', $ansicht) . '
           <a href="board" class="btn btn-outline-primary btn-sm fw-bold"><i class="bi bi-kanban"></i> <span class="btn-label">' . te('Boardansicht') . '</span></a>
           <button class="btn btn-primary btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#addTaskModal"><i class="bi bi-plus-lg"></i> ' . te('Neues Projekt') . '</button>
       </div>';
@@ -869,6 +873,169 @@ require 'includes/layout_start.php';
         </div>
     </div>
 
+    <?php if ($ansicht === 'list'): ?>
+    <?php
+      $_highlight = (int) ($_GET['highlight'] ?? 0);
+      $_status_klassen = ['Offen'=>'status-offen','In Bearbeitung'=>'status-in-bearbeitung','Erledigt'=>'status-erledigt','Storniert'=>'status-storniert'];
+    ?>
+    <?php if(empty($tasks)): ?>
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-folder-x fs-1"></i>
+            <p class="mt-2"><?= te('Keine Projekte gefunden, die diesen Kriterien entsprechen.') ?></p>
+        </div>
+    <?php else: ?>
+    <div class="card border-0 shadow-sm mb-4 list-view">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 list-table">
+          <thead>
+            <tr>
+              <th class="list-toggle-col"><span class="visually-hidden"><?= te('Aufgaben') ?></span></th>
+              <th><?= te('Projekt') ?></th>
+              <th class="d-none d-md-table-cell"><?= te('Kunde') ?></th>
+              <th class="d-none d-lg-table-cell"><?= te('Zuständig') ?></th>
+              <th><?= te('Status') ?></th>
+              <th class="d-none d-md-table-cell"><?= te('Deadline') ?></th>
+              <th class="d-none d-sm-table-cell"><?= te('Fortschritt') ?></th>
+              <th class="d-none d-xl-table-cell text-end"><?= te('Zeit') ?></th>
+              <th class="text-end"><span class="visually-hidden"><?= te('Aktionen') ?></span></th>
+            </tr>
+          </thead>
+          <tbody>
+          <?php foreach($tasks as $task):
+              $_tid    = (int) $task['id'];
+              $_aktiv  = !in_array($task['status'], ['Erledigt','Storniert'], true);
+              $_ms     = $task['milestones'];
+              $_fertig = count(array_filter($_ms, fn($m) => (int) $m['is_completed'] === 1));
+              $_zust   = $task_users[$task['id']] ?? [];
+              $_b      = budget_stand((float) ($task['budget_amount'] ?? 0), $budget_verbrauch[$task['id']]['wert'] ?? 0.0);
+              $_h = intdiv((int) $task['tracked_minutes'], 60); $_m = (int) $task['tracked_minutes'] % 60;
+          ?>
+            <tr id="task-<?= $_tid ?>" class="<?= !$_aktiv ? 'list-row-done' : '' ?><?= $_highlight === $_tid ? ' task-card-highlight' : '' ?>">
+              <td class="list-toggle-col">
+                <?php if ($_ms): ?>
+                  <button type="button" class="btn btn-link btn-sm p-0 text-muted list-toggle collapsed"
+                          data-bs-toggle="collapse" data-bs-target="#ms_list_<?= $_tid ?>"
+                          aria-expanded="false" aria-controls="ms_list_<?= $_tid ?>"
+                          title="<?= te('Aufgaben anzeigen') ?>"><i class="bi bi-chevron-right"></i></button>
+                <?php endif; ?>
+              </td>
+              <td class="list-title-cell">
+                <button type="button" class="btn btn-link p-0 text-start fw-bold text-reset text-decoration-none list-title<?= !$_aktiv ? ' text-decoration-line-through text-muted' : '' ?>"
+                        onclick='openEditModal(<?= json_encode($task, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>)'>
+                  <?php if($task['is_online'] !== null): ?>
+                    <span class="status-dot <?= $task['is_online'] ? 'dot-online' : 'dot-offline' ?>"></span>
+                  <?php endif; ?>
+                  <?= htmlspecialchars($task['title']) ?>
+                </button>
+                <?php if ((string) $task['category'] !== ''): ?>
+                  <span class="badge bg-subtle text-primary ms-1"><?= htmlspecialchars((string) $task['category']) ?></span>
+                <?php endif; ?>
+                <div class="small text-muted d-md-none"><?= htmlspecialchars((string) ($task['contact_name'] ?? '')) ?></div>
+              </td>
+              <td class="d-none d-md-table-cell small">
+                <?php $_mit = $task_members[$task['id']] ?? []; ?>
+                <span role="button" data-bs-toggle="modal" data-bs-target="#membersModal"
+                      onclick='openMembers(<?= $_tid ?>, <?= json_encode($task["title"], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, "contacts")'>
+                  <?= $task['contact_name'] ? htmlspecialchars((string) $task['contact_name']) : '<span class="text-muted">–</span>' ?>
+                  <?php if (count($_mit) > 1): ?><span class="badge rounded-pill bg-subtle text-strong-c">+<?= count($_mit) - 1 ?></span><?php endif; ?>
+                </span>
+              </td>
+              <td class="d-none d-lg-table-cell">
+                <span role="button" class="assignees" data-bs-toggle="modal" data-bs-target="#membersModal"
+                      onclick='openMembers(<?= $_tid ?>, <?= json_encode($task["title"], JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>, "users")'
+                      title="<?= htmlspecialchars($_zust ? t('Zuständig: %s', implode(', ', array_column($_zust, 'name'))) : t('Niemand zuständig')) ?>">
+                  <?php if (!$_zust): ?><span class="text-muted small">–</span><?php endif; ?>
+                  <?php foreach (array_slice($_zust, 0, 3) as $z): ?>
+                    <span class="assignee-dot<?= $z['role'] === 'lead' ? ' is-lead' : '' ?><?= (int) $z['is_active'] !== 1 ? ' is-inactive' : '' ?>"><?= htmlspecialchars(mb_strtoupper(mb_substr($z['name'], 0, 1))) ?></span>
+                  <?php endforeach; ?>
+                  <?php if (count($_zust) > 3): ?><span class="assignee-more">+<?= count($_zust) - 3 ?></span><?php endif; ?>
+                </span>
+              </td>
+              <td>
+                <div class="dropdown">
+                  <button class="status-badge <?= htmlspecialchars($_status_klassen[$task['status']] ?? 'status-offen') ?> dropdown-toggle" type="button" data-bs-toggle="dropdown"><?= htmlspecialchars(datenwert($task['status'])) ?></button>
+                  <ul class="dropdown-menu shadow-sm">
+                    <?php foreach (['Offen' => 'text-strong-c', 'In Bearbeitung' => 'text-strong-c', 'Erledigt' => 'text-success', 'Storniert' => 'text-secondary'] as $_st => $_farbe): ?>
+                      <li><form method="POST" class="px-3 py-1 m-0"><?= csrf_field() ?><input type="hidden" name="action" value="update_task_status"><input type="hidden" name="task_id" value="<?= $_tid ?>"><input type="hidden" name="status" value="<?= htmlspecialchars($_st) ?>"><button type="submit" class="btn btn-sm btn-link <?= $_farbe ?> text-start p-0 text-decoration-none w-100"><?= htmlspecialchars(datenwert($_st)) ?></button></form></li>
+                    <?php endforeach; ?>
+                  </ul>
+                </div>
+              </td>
+              <td class="d-none d-md-table-cell small text-nowrap">
+                <?php if ($task['deadline']): ?>
+                  <span class="<?= $task['days_until_deadline'] < 0 && $_aktiv ? 'text-danger fw-bold' : '' ?>" title="<?= htmlspecialchars(fmt_datum($task['deadline'])) ?>">
+                    <?= htmlspecialchars(fmt_datum($task['deadline'])) ?>
+                    <?php if ($_aktiv): ?>
+                      <span class="d-block text-muted fw-normal" style="font-size:var(--text-2xs);">
+                        <?= $task['days_until_deadline'] < 0 ? te('Überfällig (%d T.)', abs($task['days_until_deadline'])) : te('In %d T.', $task['days_until_deadline']) ?>
+                      </span>
+                    <?php endif; ?>
+                  </span>
+                <?php else: ?>
+                  <span class="text-muted">–</span>
+                <?php endif; ?>
+              </td>
+              <td class="d-none d-sm-table-cell list-progress-cell">
+                <?php if ($_ms): ?>
+                  <div class="d-flex align-items-center gap-2">
+                    <div class="progress flex-grow-1" style="height:6px;" title="<?= te('%d von %d Aufgaben erledigt', $_fertig, count($_ms)) ?>">
+                      <div class="progress-bar <?= $task['progress'] == 100 ? 'bg-success' : '' ?>" style="width:<?= (int) $task['progress'] ?>%;"></div>
+                    </div>
+                    <span class="small text-muted text-nowrap"><?= $_fertig ?>/<?= count($_ms) ?></span>
+                  </div>
+                <?php else: ?>
+                  <span class="small text-muted">–</span>
+                <?php endif; ?>
+              </td>
+              <td class="d-none d-xl-table-cell text-end small text-nowrap">
+                <span class="<?= $task['is_timer_running'] ? 'text-danger fw-bold' : '' ?>"><?php if ($task['is_timer_running']): ?><span class="pulse-dot"></span> <?php endif; ?><?= $_h ?>:<?= str_pad((string) $_m, 2, '0', STR_PAD_LEFT) ?> h</span>
+                <?php if ($_b['gesetzt']): ?>
+                  <span class="d-block <?= $_b['stufe'] === 'ueber' ? 'text-danger' : ($_b['stufe'] === 'warnung' ? 'text-warning' : 'text-muted') ?>" style="font-size:var(--text-2xs);"
+                        title="<?= te('%d %% des Budgets verbraucht', $_b['prozent']) ?>"><?= te('%d %% Budget', $_b['prozent']) ?></span>
+                <?php endif; ?>
+              </td>
+              <td class="text-end text-nowrap">
+                <button type="button" class="btn-icon p-1" onclick='openEditModal(<?= json_encode($task, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>)' title="<?= te('Bearbeiten') ?>"><i class="bi bi-pencil-square"></i></button>
+                <button type="button" class="btn-icon text-danger p-1" onclick="openDeleteModal(<?= $_tid ?>)" title="<?= te('Löschen') ?>"><i class="bi bi-trash3-fill"></i></button>
+              </td>
+            </tr>
+            <?php if ($_ms): ?>
+            <tr class="list-subrow">
+              <td colspan="9" class="p-0 border-0">
+                <div class="collapse" id="ms_list_<?= $_tid ?>">
+                  <div class="list-subrow-body">
+                    <?php foreach ($_ms as $ms): ?>
+                      <form method="POST" class="ms-toggle-form list-ms"
+                            data-completing="<?= $ms['is_completed'] ? '0' : '1' ?>"
+                            data-has-email="<?= !empty($task['contact_email']) ? '1' : '0' ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="toggle_milestone">
+                        <input type="hidden" name="milestone_id" value="<?= (int) $ms['id'] ?>">
+                        <input type="hidden" name="notify_client" value="1" class="notify-input">
+                        <button type="submit" class="btn btn-link p-0 shadow-none text-decoration-none" title="<?= $ms['is_completed'] ? te('Als offen markieren') : te('Als erledigt markieren') ?>">
+                          <i class="bi <?= $ms['is_completed'] ? 'bi-check-circle-fill text-success' : 'bi-circle text-muted' ?>"></i>
+                        </button>
+                        <span class="<?= $ms['is_completed'] ? 'text-muted text-decoration-line-through' : '' ?>"><?= htmlspecialchars($ms['title']) ?></span>
+                        <?php if (!$ms['is_completed'] && ($ms['waiting_on'] ?? '') !== ''): ?>
+                          <span class="badge bg-subtle text-strong-c"><?= ($ms['waiting_on'] === 'them') ? te('wartet auf Kunde') : te('wartet auf uns') ?></span>
+                        <?php endif; ?>
+                        <?php if (count($ms['comments'])): ?>
+                          <span class="small text-muted"><i class="bi bi-chat-left-text"></i> <?= count($ms['comments']) ?></span>
+                        <?php endif; ?>
+                      </form>
+                    <?php endforeach; ?>
+                  </div>
+                </div>
+              </td>
+            </tr>
+            <?php endif; ?>
+          <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <?php endif; ?>
+    <?php else: ?>
     <div class="row align-items-stretch">
       <?php if(empty($tasks)): ?>
           <div class="col-12 text-center py-5 text-muted">
@@ -1260,6 +1427,7 @@ require 'includes/layout_start.php';
 
       <?php endforeach; ?>
     </div>
+    <?php endif; /* Ende Karten-/Listenansicht */ ?>
 
   <div class="modal fade" id="addTaskModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-lg">

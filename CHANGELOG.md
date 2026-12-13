@@ -21,6 +21,17 @@ private history.
   directories), and duplicate names get " (2)" instead of overwriting
   each other. Without the `zip` extension the files download one after
   another instead. The preview also works from the edit dialog.
+- **List view for projects and contacts.** The projects and contacts
+  pages get a "Karten | Liste" switch in the header. The list shows one
+  table row per record: for projects title, client, assignees, status
+  (changeable in place), deadline, progress, time against budget and
+  actions, with the tasks of a project folding out underneath and
+  ticking off as in the cards; for contacts name, type, e-mail, phone,
+  place, portal access and actions. Filters carry over when switching,
+  and the choice is remembered per page in a cookie
+  (`ansicht_tasks` / `ansicht_contacts`), so the server renders the
+  right view on first load; `?view=list|cards` overrides it. New
+  `includes/view_mode.php`, new `tools/test_contacts_render.php`.
 
 ### Security
 - **Stored XSS from the client portal into the projects page.** A client
