@@ -1008,6 +1008,7 @@ php tools/test_env.php         # unit tests for the .env parser
 | `test_asset_archive.php` | project-upload ZIP: IDs stay in their project, safe names, no overwrites |
 | `test_csv.php` | CSV exports neutralise formulas, negative amounts stay numbers |
 | `test_contacts_render.php` | contacts page renders as cards and as list; no PIN hash or portal token in the markup, filters kept by the view switch |
+| `test_portal_activity.php` | dashboard portal activities show what the badges count (project discussion, projects without main contact, no cut-off); bulk dismiss accepts only valid keys |
 | `test_migration_26.php` | portal tickets are hidden, not deleted; a mail reply brings them back |
 | `check_attr_escaping.php` | values in JS inside attributes, and raw output of request variables |
 | `test_api_leads.php` | key handling, validation, honeypot, per-IP rate limit |

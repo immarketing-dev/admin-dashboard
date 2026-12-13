@@ -341,6 +341,13 @@ if command -v php >/dev/null 2>&1; then
     echo "PROJEKTSEITE: $out"
     fail=1
   fi
+  # Portal-Aktivitaeten der Startseite: die Liste zeigt, was die Zaehler
+  # zaehlen (auch Projekt-Diskussion, Projekte ohne Hauptkontakt), und
+  # das Sammel-Ausblenden trifft nur gueltige Schluessel.
+  if ! out=$(php tools/test_portal_activity.php 2>&1); then
+    echo "PORTAL-AKTIVITAETEN: $out"
+    fail=1
+  fi
   # Die Kontaktseite rendert in Karten- und Listenansicht; keine der
   # beiden schreibt PIN-Hash oder Portal-Token ins Markup.
   if ! out=$(php tools/test_contacts_render.php 2>&1); then

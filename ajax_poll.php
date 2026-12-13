@@ -48,6 +48,9 @@ $zaehler = [
     'contacts'    => "SELECT COUNT(*) FROM contacts WHERE deleted_at IS NULL",
     'ms_comments' => "SELECT COUNT(*) FROM milestone_comments
                        WHERE author = 'client' AND admin_seen = 0",
+    // Projekt-Diskussion: zaehlte bisher nur die Seitenleiste.
+    'pc_comments' => "SELECT COUNT(*) FROM project_comments
+                       WHERE author_contact_id IS NOT NULL AND admin_seen = 0",
 ];
 
 $teile = [];
@@ -133,7 +136,7 @@ if (!darf_sehen('tickets.php')) {
     $out['tickets_list'] = [];
 }
 if (!darf_sehen('tasks.php')) {
-    foreach (['uploads', 'approvals', 'feedbacks', 'open_tasks', 'ms_comments'] as $_k) {
+    foreach (['uploads', 'approvals', 'feedbacks', 'open_tasks', 'ms_comments', 'pc_comments'] as $_k) {
         $out[$_k] = 0;
     }
 }
