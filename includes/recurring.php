@@ -188,6 +188,53 @@ function vorlage_ausfuehren(PDO $pdo, array $vorlage, string $heute): ?int
     $termin = substr((string) ($vorlage['next_run'] ?? $heute), 0, 10);
     $typ    = ($vorlage['type'] ?? 'INCOME') === 'EXPENSE' ? 'EXPENSE' : 'INCOME';
 
+    // Erst den Termin beanspruchen, dann die Rechnung anlegen - nicht
+    // umgekehrt. Die Bedingung auf den alten next_run-Wert laesst genau
+    // einen von zwei ueberlappenden Laeufen durch; wer verliert, darf gar
+    // nicht erst eine Rechnung (und eine Nummer) erzeugen. Frueher kam
+    // die Bedingung erst nach dem INSERT und schob damit nur das
+    // Weiterruecken ab, nicht die doppelte Rechnung.
+    //
+    // Die Transaktion haelt beides zusammen: scheitert das Anlegen, etwa
+    // an einer gleichzeitig vergebenen Rechnungsnummer, steht der Termin
+    // wieder dort, wo er war, und der naechste Lauf holt ihn nach.
+    $eigene_tx = !$pdo->inTransaction();
+    if ($eigene_tx) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $weiter = naechster_termin($termin, $intervall, wiederholung_ankertag($vorlage));
+        $upd = $pdo->prepare('UPDATE finances SET next_run = ? WHERE id = ? AND next_run = ? AND deleted_at IS NULL');
+        $upd->execute([$weiter, (int) $vorlage['id'], $termin]);
+        if ($upd->rowCount() !== 1) {
+            // Ein anderer Lauf war schneller, oder die Vorlage liegt im
+            // Papierkorb. In beiden Faellen ist hier nichts zu tun.
+            if ($eigene_tx) {
+                $pdo->rollBack();
+            }
+            return null;
+        }
+
+        $neu = vorlage_eintrag_anlegen($pdo, $vorlage, $typ, $termin);
+
+        if ($eigene_tx) {
+            $pdo->commit();
+        }
+        return $neu;
+    } catch (Throwable $e) {
+        if ($eigene_tx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Legt den Eintrag zu einem bereits beanspruchten Termin an.
+ * Nur aus vorlage_ausfuehren() heraus aufrufen.
+ */
+function vorlage_eintrag_anlegen(PDO $pdo, array $vorlage, string $typ, string $termin): int
+{
     $nummer = $typ === 'INCOME' ? next_invoice_number($pdo, date('Y', strtotime($termin))) : null;
 
     $faellig = date('Y-m-d', strtotime($termin . ' +' . WIEDERHOLUNG_ZAHLUNGSZIEL . ' days'));
@@ -220,16 +267,7 @@ function vorlage_ausfuehren(PDO $pdo, array $vorlage, string $heute): ?int
         (int) $vorlage['id'],
     ]);
 
-    $neu = (int) $pdo->lastInsertId();
-
-    // Die Vorlage weiterschieben. Die Bedingung auf den alten Wert ist
-    // die Absicherung gegen zwei gleichzeitige Läufe: der zweite trifft
-    // auf ein bereits verschobenes next_run und erzeugt nichts mehr.
-    $weiter = naechster_termin($termin, $intervall, wiederholung_ankertag($vorlage));
-    $upd = $pdo->prepare('UPDATE finances SET next_run = ? WHERE id = ? AND next_run = ?');
-    $upd->execute([$weiter, (int) $vorlage['id'], $termin]);
-
-    return $neu;
+    return (int) $pdo->lastInsertId();
 }
 
 /**

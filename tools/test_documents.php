@@ -192,6 +192,23 @@ $checks['Abschluss nur einmal'] = dok_abschliessen($pdo, $id) === false
 $anh = array_filter($GESENDET, static fn($m) => !empty($m['attachment']));
 $checks['Abschlussmail mit Anhang an alle'] = count($anh) === 3;
 $checks['abgeschlossen: nicht loeschbar'] = dok_loeschen($pdo, $id, 'Admin') === false;
+$checks['finales PDF hat eindeutigen Namen'] = preg_match('#/' . $id . '_final_[0-9a-f]{16}\.pdf$#', (string) $doc['final_path']) === 1;
+// Ein zweiter Abschluss, der dieselbe Datei schreibt, darf das bereits
+// gespeicherte PDF nicht ueberschreiben - sonst passt der Hash nicht mehr.
+// Nachgestellt, indem der Status kurz zurueckgesetzt wird.
+$_letztes_ereignis = (int) $pdo->query("SELECT MAX(id) FROM document_events")->fetchColumn();
+$pdo->prepare("UPDATE documents SET status = 'sent' WHERE id = ?")->execute([$id]);
+dok_abschliessen($pdo, $id);
+$checks['zweiter Abschluss laesst erstes PDF unangetastet']
+    = is_file($tmp . '/' . $doc['final_path']) && hash_file('sha256', $tmp . '/' . $doc['final_path']) === $doc['final_sha256'];
+// Zustand fuer die folgenden Pruefungen wiederherstellen.
+$_neu = dok_laden($pdo, $id);
+if ($_neu['final_path'] !== $doc['final_path']) {
+    @unlink($tmp . '/' . $_neu['final_path']);
+}
+$pdo->prepare("UPDATE documents SET final_path = ?, final_sha256 = ?, completed_at = ? WHERE id = ?")
+    ->execute([$doc['final_path'], $doc['final_sha256'], $doc['completed_at'], $id]);
+$pdo->prepare("DELETE FROM document_events WHERE id > ?")->execute([$_letztes_ereignis]);
 
 // --- Protokollkette -------------------------------------------------------
 $k = dok_kette_pruefen($pdo, $id);

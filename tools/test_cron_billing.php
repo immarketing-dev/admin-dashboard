@@ -307,6 +307,32 @@ $uralt_erzeugt = (int) $pdo->query(
 
 $checks['der Deckel greift'] = $uralt_erzeugt === WIEDERHOLUNG_MAX_NACHHOLEN;
 
+// --- Zwei Laeufe ueberlappen ------------------------------------------
+// Der Web-Cron des Hosters wartet nicht, bis der vorige Lauf fertig ist.
+// Beide lesen dieselbe faellige Vorlage, bevor einer sie weiterschiebt.
+// Frueher legte jeder seine Rechnung an und erst danach schob die
+// Bedingung auf next_run den zweiten ab - zu spaet: zwei Rechnungen mit
+// zwei Nummern fuer denselben Zeitraum.
+$pdo->exec(
+    "INSERT INTO finances (type, title, amount, status, record_date, recurrence, next_run)
+     VALUES ('INCOME', 'Hosting', 50.00, 'Offen', '2026-05-20', 'monthly', '2026-06-20')"
+);
+$doppelt = (int) $pdo->lastInsertId();
+$lauf_a = $pdo->query("SELECT * FROM finances WHERE id = $doppelt")->fetch(PDO::FETCH_ASSOC);
+$lauf_b = $lauf_a;   // dieselbe, veraltete Kopie im zweiten Lauf
+
+$erg_a = vorlage_ausfuehren($pdo, $lauf_a, '2026-06-20');
+$erg_b = vorlage_ausfuehren($pdo, $lauf_b, '2026-06-20');
+$doppelt_n = (int) $pdo->query(
+    "SELECT COUNT(*) FROM finances WHERE recurring_parent_id = $doppelt"
+)->fetchColumn();
+
+$checks['ueberlappender Lauf: erster erzeugt']        = $erg_a !== null;
+$checks['ueberlappender Lauf: zweiter erzeugt nichts'] = $erg_b === null;
+$checks['ueberlappender Lauf: genau eine Rechnung']   = $doppelt_n === 1;
+$stand3 = $pdo->query("SELECT next_run FROM finances WHERE id = $doppelt")->fetchColumn();
+$checks['ueberlappender Lauf: Termin nur einmal weiter'] = $stand3 === '2026-07-20';
+
 // =====================================================================
 // Ergebnis
 // =====================================================================

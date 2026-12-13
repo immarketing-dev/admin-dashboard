@@ -793,15 +793,14 @@ $kpi_where = " WHERE deleted_at IS NULL AND 1=1";
 if ($period === 'year') $kpi_where .= " AND YEAR(record_date) = YEAR(CURDATE())";
 if ($period === 'month') $kpi_where .= " AND MONTH(record_date) = MONTH(CURDATE()) AND YEAR(record_date) = YEAR(CURDATE())";
 
-$kpi_data = $pdo->query("SELECT type, status, amount FROM finances$kpi_where")->fetchAll(PDO::FETCH_ASSOC);
-$sum_income = 0; $sum_expense = 0; $sum_open = 0;
-foreach ($kpi_data as $k) {
-    if ($k['type'] === 'INCOME') {
-        if ($k['status'] === 'Bezahlt') $sum_income += $k['amount'];
-        if ($k['status'] === 'Offen' || $k['status'] === 'Überfällig') $sum_open += $k['amount'];
-    } else { $sum_expense += $k['amount']; }
-}
-$profit = $sum_income - $sum_expense;
+// Einnahmen und offene Forderung aus dem Zahlungsjournal, nicht aus dem
+// Status allein - sonst fehlen Teilzahlungen (siehe finanz_kennzahlen()).
+$kpi_data = $pdo->query("SELECT f.type, f.status, f.amount, " . RECHNUNG_BEZAHLT_SQL . " AS bezahlt FROM finances f$kpi_where")->fetchAll(PDO::FETCH_ASSOC);
+$_kpi = finanz_kennzahlen($kpi_data);
+$sum_income  = $_kpi['einnahmen'];
+$sum_expense = $_kpi['ausgaben'];
+$sum_open    = $_kpi['offen'];
+$profit      = $_kpi['saldo'];
 
 $chart_labels = []; $chart_inc = []; $chart_exp = []; $chart_title = '';
 
@@ -813,7 +812,7 @@ if ($period === 'month') {
     $ym = date('Y-m');
     $chart_title = datenwert($german_months[date('m')]) . ' ' . $cur_year . ' ' . t('(täglich)');
 
-    $inc_rows = $pdo->prepare("SELECT DAY(record_date) AS d, SUM(amount) AS total FROM finances WHERE deleted_at IS NULL AND type='INCOME' AND status='Bezahlt' AND DATE_FORMAT(record_date,'%Y-%m')=? GROUP BY DAY(record_date)");
+    $inc_rows = $pdo->prepare("SELECT DAY(f.record_date) AS d, SUM(" . RECHNUNG_BEZAHLT_SQL . ") AS total FROM finances f WHERE f.deleted_at IS NULL AND f.type='INCOME' AND f.status<>'Storniert' AND DATE_FORMAT(f.record_date,'%Y-%m')=? GROUP BY DAY(f.record_date)");
     $inc_rows->execute([$ym]); $inc_by_day = array_column($inc_rows->fetchAll(PDO::FETCH_ASSOC), 'total', 'd');
     $exp_rows = $pdo->prepare("SELECT DAY(record_date) AS d, SUM(amount) AS total FROM finances WHERE deleted_at IS NULL AND type='EXPENSE' AND DATE_FORMAT(record_date,'%Y-%m')=? GROUP BY DAY(record_date)");
     $exp_rows->execute([$ym]); $exp_by_day = array_column($exp_rows->fetchAll(PDO::FETCH_ASSOC), 'total', 'd');
@@ -829,7 +828,7 @@ if ($period === 'month') {
     $cur_year = (int)date('Y');
     $chart_title = $cur_year . ' ' . t('(monatlich)');
 
-    $inc_rows = $pdo->prepare("SELECT MONTH(record_date) AS m, SUM(amount) AS total FROM finances WHERE deleted_at IS NULL AND type='INCOME' AND status='Bezahlt' AND YEAR(record_date)=? GROUP BY MONTH(record_date)");
+    $inc_rows = $pdo->prepare("SELECT MONTH(f.record_date) AS m, SUM(" . RECHNUNG_BEZAHLT_SQL . ") AS total FROM finances f WHERE f.deleted_at IS NULL AND f.type='INCOME' AND f.status<>'Storniert' AND YEAR(f.record_date)=? GROUP BY MONTH(f.record_date)");
     $inc_rows->execute([$cur_year]); $inc_by_month = array_column($inc_rows->fetchAll(PDO::FETCH_ASSOC), 'total', 'm');
     $exp_rows = $pdo->prepare("SELECT MONTH(record_date) AS m, SUM(amount) AS total FROM finances WHERE deleted_at IS NULL AND type='EXPENSE' AND YEAR(record_date)=? GROUP BY MONTH(record_date)");
     $exp_rows->execute([$cur_year]); $exp_by_month = array_column($exp_rows->fetchAll(PDO::FETCH_ASSOC), 'total', 'm');
@@ -844,7 +843,7 @@ if ($period === 'month') {
     // Yearly view: all years with data
     $chart_title = t('Gesamtübersicht (jährlich)');
 
-    $inc_rows = $pdo->query("SELECT YEAR(record_date) AS y, SUM(amount) AS total FROM finances WHERE deleted_at IS NULL AND type='INCOME' AND status='Bezahlt' GROUP BY YEAR(record_date)");
+    $inc_rows = $pdo->query("SELECT YEAR(f.record_date) AS y, SUM(" . RECHNUNG_BEZAHLT_SQL . ") AS total FROM finances f WHERE f.deleted_at IS NULL AND f.type='INCOME' AND f.status<>'Storniert' GROUP BY YEAR(f.record_date)");
     $inc_by_year = array_column($inc_rows->fetchAll(PDO::FETCH_ASSOC), 'total', 'y');
     $exp_rows = $pdo->query("SELECT YEAR(record_date) AS y, SUM(amount) AS total FROM finances WHERE deleted_at IS NULL AND type='EXPENSE' GROUP BY YEAR(record_date)");
     $exp_by_year = array_column($exp_rows->fetchAll(PDO::FETCH_ASSOC), 'total', 'y');
