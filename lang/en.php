@@ -2947,4 +2947,35 @@ return [
         => "The client removed this ticket from their portal. It stays here with all notes.",
     "Im Portal entfernt"
         => "Removed in portal",
+    // Karten-/Listenansicht (tasks, contacts)
+    "Portal"
+        => "Portal",
+    "Aufgaben"
+        => "Tasks",
+    "Status"
+        => "Status",
+    "Zeit"
+        => "Time",
+    "Aufgaben anzeigen"
+        => "Show tasks",
+    "%d von %d Aufgaben erledigt"
+        => "%d of %d tasks done",
+    "%d %% Budget"
+        => "%d %% of budget",
+    "Als offen markieren"
+        => "Mark as open",
+    "Als erledigt markieren"
+        => "Mark as done",
+    "wartet auf Kunde"
+        => "waiting on client",
+    "wartet auf uns"
+        => "waiting on us",
+    "Karten"
+        => "Cards",
+    "Liste"
+        => "List",
+    "Ansicht"
+        => "View",
+    "Ansicht: %s"
+        => "View: %s",
 ];

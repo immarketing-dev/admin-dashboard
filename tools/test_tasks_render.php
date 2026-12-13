@@ -214,6 +214,29 @@ enthaelt_nicht($html, 'id="task-' . $wartung . '"', 'filter beteiligter: Wartung
 
 pruefe($pdo, ['user' => 'abc', 'contact' => 'xyz', 'status' => 'quatsch'], 'unsinnige Parameter');
 
+// 3b. Listenansicht
+$pdo->exec("INSERT INTO task_milestones (task_id, title, is_completed) VALUES ($relaunch, 'Entwurf <b>abgestimmt</b>', 1)");
+$html = pruefe($pdo, [], 'karten');
+enthaelt($html, 'class="btn-group btn-group-sm view-switch"', 'karten: Umschalter');
+enthaelt_nicht($html, 'list-table', 'karten: keine Tabelle');
+
+$html = pruefe($pdo, ['view' => 'list', 'user' => '2'], 'liste');
+enthaelt($html, 'list-table', 'liste: Tabelle');
+enthaelt($html, 'id="task-' . $relaunch . '"', 'liste: Zeile mit Kennung (Sprung per highlight)');
+enthaelt_nicht($html, 'id="task-' . $wartung . '"', 'liste: Filter greift auch hier');
+enthaelt($html, 'Relaunch &lt;Hofmann&gt;', 'liste: Titel maskiert');
+enthaelt($html, 'id="ms_list_' . $relaunch . '"', 'liste: aufklappbare Aufgaben');
+enthaelt($html, 'name="action" value="update_task_status"', 'liste: Status direkt aendern');
+enthaelt($html, 'Entwurf &lt;b&gt;abgestimmt&lt;/b&gt;', 'liste: Aufgabe maskiert');
+enthaelt($html, '1 von 1 Aufgaben erledigt', 'liste: Fortschritt');
+enthaelt_nicht($html, 'class="btn btn-sm btn-outline-primary py-0 px-2 asset-dl-all"', 'liste: keine Kartendetails');
+// Der Umschalter behaelt die Filter bei.
+enthaelt($html, 'tasks?user=2&amp;view=cards', 'liste: Umschalter behaelt Filter');
+// Die Wahl bleibt (Cookie), ohne ?view= in der Adresse.
+enthaelt(pruefe($pdo, [], 'liste gemerkt'), 'list-table', 'liste gemerkt: Cookie wirkt');
+enthaelt_nicht(pruefe($pdo, ['view' => 'quatsch'], 'liste unsinn'), '<script>quatsch', 'liste unsinn');
+$_COOKIE = [];
+
 // 4. Englisch
 sprache_setzen('en');
 $html = pruefe($pdo, [], 'englisch');

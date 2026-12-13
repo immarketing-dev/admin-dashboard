@@ -341,6 +341,12 @@ if command -v php >/dev/null 2>&1; then
     echo "PROJEKTSEITE: $out"
     fail=1
   fi
+  # Die Kontaktseite rendert in Karten- und Listenansicht; keine der
+  # beiden schreibt PIN-Hash oder Portal-Token ins Markup.
+  if ! out=$(php tools/test_contacts_render.php 2>&1); then
+    echo "KONTAKTSEITE: $out"
+    fail=1
+  fi
   # Die Dokumente-Seite rendert wirklich - Liste, Detail in jedem
   # Status, Unterschriftenzeile, Schrittleiste, Protokoll.
   if ! out=$(php tools/test_documents_render.php 2>&1); then
