@@ -118,6 +118,9 @@ $ausnahmen = [
     // Sie gehoert zur Meldung und hat mit dem naechsten Aufruf
     // nichts mehr zu tun.
     'n',
+    // Der ZIP-Download der Projektdateien (?assets_zip=12&ids=3,7).
+    // Eine einmalige Adresse wie der Belegexport, kein Filter.
+    'assets_zip', 'ids',
 ];
 $fehlend = [];
 foreach (['tasks', 'contacts', 'finances', 'tickets', 'quotes', 'wiki'] as $seite) {

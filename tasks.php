@@ -60,6 +60,65 @@ function projekt_websites_pruefen(array $websites): array {
 }
 
 // ==========================================
+// PROJEKTDATEIEN ALS ZIP
+// ==========================================
+// Alle Dateien eines Projekts oder eine Auswahl in einem Archiv.
+// Reines Lesen, deshalb ein GET - wie der Belegexport in finances.php.
+//   tasks?assets_zip=12            alle Dateien von Projekt 12
+//   tasks?assets_zip=12&ids=3,7    nur diese (sofern sie zu Projekt 12 gehoeren)
+if (isset($_GET['assets_zip'])) {
+    require_once __DIR__ . '/includes/asset_archive.php';
+    $zip_task_id = (int) $_GET['assets_zip'];
+
+    $zt = $pdo->prepare('SELECT title FROM tasks WHERE id = ? AND deleted_at IS NULL');
+    $zt->execute([$zip_task_id]);
+    $zip_titel = $zt->fetchColumn();
+
+    $zip_dateien = $zip_titel !== false
+        ? projektdateien_auswahl($pdo, $zip_task_id, projektdateien_ids_lesen($_GET['ids'] ?? ''))
+        : [];
+
+    if (!$zip_dateien) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo t('Keine Dateien gefunden.');
+        exit();
+    }
+
+    @set_time_limit(300);
+    $zip_vermisst = [];
+    $zip_archiv   = projektdateien_archiv($zip_dateien, __DIR__, $zip_vermisst);
+
+    if ($zip_archiv === null) {
+        // Ohne die Erweiterung zip laedt die Oberflaeche die Dateien
+        // einzeln; hierher kommt nur, wer die Adresse von Hand aufruft -
+        // oder wenn keine der Dateien mehr auf der Platte liegt.
+        http_response_code(projektdateien_zip_moeglich() ? 404 : 501);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo projektdateien_zip_moeglich()
+            ? t('Keine Dateien gefunden.')
+            : t('Diese Installation kann keine ZIP-Archive erzeugen (PHP-Erweiterung zip fehlt).');
+        exit();
+    }
+
+    if ($zip_vermisst) {
+        log_event($pdo, 'ASSET_EXPORT', count($zip_vermisst) . " Datei(en) fehlten beim ZIP-Export von Projekt $zip_task_id auf der Platte.");
+    }
+
+    while (ob_get_level() > 0) { ob_end_clean(); }
+    $zip_name = projektdateien_archiv_dateiname((string) $zip_titel);
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="' . preg_replace('/[^\x20-\x7E]/', '_', $zip_name) . '"'
+         . "; filename*=UTF-8''" . rawurlencode($zip_name));
+    header('Content-Length: ' . filesize($zip_archiv));
+    header('Cache-Control: private, no-store, max-age=0');
+    header('X-Content-Type-Options: nosniff');
+    readfile($zip_archiv);
+    @unlink($zip_archiv);
+    exit();
+}
+
+// ==========================================
 // AKTIONEN (TIMER, CRUD & AJAX UPLOADS)
 // ==========================================
 if (isset($_POST['ajax_action'])) {
@@ -118,7 +177,11 @@ if (isset($_POST['ajax_action'])) {
                     $hochgeladen[] = $file_name;
 
                     $badge          = '<span class="badge bg-primary me-2" style="font-size:9px; padding:3px 5px;">Admin</span>';
-                    $html_response .= '<div class="d-flex justify-content-between align-items-center mb-1 bg-surface p-2 rounded border small shadow-sm"><span class="text-truncate d-flex align-items-center" style="max-width: 70%;">' . $badge . ' ' . htmlspecialchars($file_name) . '</span><div class="d-flex gap-2"><a href="' . $path . '" download><i class="bi bi-download"></i></a><button type="button" class="btn btn-link text-danger p-0 shadow-none" onclick="openDeleteAssetModal(' . $asset_id . ')"><i class="bi bi-trash"></i></button></div></div>';
+                    // Der Link geht ueber file.php: uploads/client_assets/ ist
+                    // per .htaccess gesperrt, ein direkter Pfad lief ins Leere.
+                    $_aid  = (int) $asset_id;
+                    $_name = htmlspecialchars($file_name, ENT_QUOTES);
+                    $html_response .= '<div class="asset-row d-flex justify-content-between align-items-center mb-1 bg-surface p-2 rounded border small shadow-sm" data-asset-id="' . $_aid . '" data-asset-name="' . $_name . '"><span class="text-truncate d-flex align-items-center" style="max-width: 70%;">' . $badge . ' <button type="button" class="btn btn-link p-0 text-start text-truncate text-reset asset-preview-link">' . $_name . '</button></span><div class="d-flex gap-2"><button type="button" class="btn btn-link text-secondary p-0 shadow-none asset-preview-link"><i class="bi bi-eye"></i></button><a href="file?type=asset&amp;id=' . $_aid . '&amp;dl=1" download><i class="bi bi-download"></i></a><button type="button" class="btn btn-link text-danger p-0 shadow-none" onclick="openDeleteAssetModal(' . $_aid . ')"><i class="bi bi-trash"></i></button></div></div>';
                 }
             }
             log_event($pdo, 'ASSET_ADDED', "Admin hat neue Dateien zu Projekt #$task_id hochgeladen.");
@@ -921,7 +984,7 @@ require 'includes/layout_start.php';
                     </ul>
                   </div>
                   
-                  <button type="button" class="btn-icon p-1" onclick='openEditModal(<?= json_encode($task, JSON_HEX_APOS); ?>)' title="<?= te('Bearbeiten') ?>">
+                  <button type="button" class="btn-icon p-1" onclick='openEditModal(<?= json_encode($task, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT); ?>)' title="<?= te('Bearbeiten') ?>">
                       <i class="bi bi-pencil-square fs-5"></i>
                   </button>
                   
@@ -1128,23 +1191,42 @@ require 'includes/layout_start.php';
 
                   <?php if(count($task['assets']) > 0): ?>
                       <div class="collapse mt-2" id="up_<?=$task['id']?>">
-                          <div class="p-2 bg-subtle rounded border scroll-box-sm mb-0">
-                              <?php foreach($task['assets'] as $a): 
-                                  $uploaderBadge = (isset($a['uploaded_by']) && $a['uploaded_by'] === 'admin') 
+                          <div class="asset-list p-2 bg-subtle rounded border mb-0" data-task-id="<?=(int)$task['id']?>">
+                              <div class="asset-toolbar d-flex align-items-center gap-2 mb-2">
+                                  <input type="checkbox" class="form-check-input m-0 asset-select-all" title="<?= te('Alle auswählen') ?>" aria-label="<?= te('Alle auswählen') ?>">
+                                  <span class="small text-muted asset-sel-count"><?= te('Alle auswählen') ?></span>
+                                  <div class="ms-auto d-flex gap-1">
+                                      <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 asset-dl-selected d-none" title="<?= te('Auswahl herunterladen') ?>">
+                                          <i class="bi bi-download"></i> <span class="asset-dl-selected-label"></span>
+                                      </button>
+                                      <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 asset-dl-all" title="<?= te('Alle Dateien herunterladen') ?>">
+                                          <i class="bi bi-file-earmark-zip"></i> <?= te('Alle') ?>
+                                      </button>
+                                  </div>
+                              </div>
+                              <div class="scroll-box-sm">
+                              <?php foreach($task['assets'] as $a):
+                                  $uploaderBadge = (isset($a['uploaded_by']) && $a['uploaded_by'] === 'admin')
                                       ? '<span class="badge bg-primary me-2" style="font-size:8px; padding: 3px 5px;">' . te('Admin') . '</span>'
                                       : '<span class="badge bg-secondary me-2" style="font-size:8px; padding: 3px 5px;">' . te('Kunde') . '</span>';
                               ?>
-                                  <div class="d-flex justify-content-between align-items-center mb-1 bg-surface p-1 px-2 rounded small shadow-sm">
-                                      <span class="text-truncate d-flex align-items-center" style="max-width:65%">
+                                  <div class="asset-row d-flex justify-content-between align-items-center mb-1 bg-surface p-1 px-2 rounded small shadow-sm"
+                                       data-asset-id="<?=(int)$a['id']?>" data-asset-name="<?=htmlspecialchars($a['file_name'], ENT_QUOTES)?>">
+                                      <span class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                                          <input type="checkbox" class="form-check-input m-0 flex-shrink-0 asset-select" aria-label="<?= te('Datei auswählen') ?>">
                                           <?= $uploaderBadge ?>
-                                          <?=htmlspecialchars($a['file_name'])?>
+                                          <button type="button" class="btn btn-link p-0 text-start text-truncate text-reset asset-preview-link" title="<?= te('Vorschau') ?>">
+                                              <?=htmlspecialchars($a['file_name'])?>
+                                          </button>
                                       </span>
-                                      <div class="d-flex gap-2">
-                                          <a href="file?type=asset&amp;id=<?=(int)$a['id']?>&amp;dl=1" download class="text-primary"><i class="bi bi-download"></i></a>
-                                          <button type="button" class="btn btn-link text-danger p-0 shadow-none" onclick="openDeleteAssetModal(<?=$a['id']?>)"><i class="bi bi-trash"></i></button>
+                                      <div class="d-flex gap-2 flex-shrink-0 ms-2">
+                                          <button type="button" class="btn btn-link text-secondary p-0 shadow-none asset-preview-link" title="<?= te('Vorschau') ?>"><i class="bi bi-eye"></i></button>
+                                          <a href="file?type=asset&amp;id=<?=(int)$a['id']?>&amp;dl=1" download class="text-primary" title="<?= te('Herunterladen') ?>"><i class="bi bi-download"></i></a>
+                                          <button type="button" class="btn btn-link text-danger p-0 shadow-none" onclick="openDeleteAssetModal(<?=(int)$a['id']?>)" title="<?= te('Löschen') ?>"><i class="bi bi-trash"></i></button>
                                       </div>
                                   </div>
                               <?php endforeach; ?>
+                              </div>
                           </div>
                       </div>
                   <?php endif; ?>
@@ -1237,7 +1319,7 @@ require 'includes/layout_start.php';
                     <div class="col-md-8"><label class="form-label"><?= te('Titel') ?></label><input type="text" name="title" id="e_title" class="form-control" required></div>
                     <div class="col-md-4"><label class="form-label"><?= te('Kategorie') ?></label><input type="text" name="category" id="e_cat" class="form-control"></div>
                     <div class="col-md-12"><label class="form-label text-warning fw-bold"><?= te('Feedback vom Portal') ?></label><div id="e_feedback" class="p-3 bg-subtle rounded border scroll-box-sm" style="min-height:80px;"></div></div>
-                    <div class="col-md-12"><label class="form-label fw-bold"><?= te('Projekt-Dateien') ?></label><div id="e_assets" class="p-2 bg-subtle rounded border scroll-box-sm"></div></div>
+                    <div class="col-md-12"><label class="form-label fw-bold"><?= te('Projekt-Dateien') ?></label><div id="e_assets" class="asset-list p-2 bg-subtle rounded border scroll-box-sm"></div></div>
                     
                     <div class="col-md-12 border-top pt-3 mt-2">
                         <label class="form-label fw-bold"><?= te('Eigene Dateien hinzufügen') ?></label>
@@ -1298,6 +1380,31 @@ require 'includes/layout_start.php';
         </div>
       </div>
     </div>
+  </div>
+
+  <div class="modal fade" id="assetPreviewModal" tabindex="-1" aria-labelledby="assetPreviewTitle" aria-hidden="true">
+      <div class="modal-dialog modal-xl modal-dialog-centered">
+          <div class="modal-content border-0 shadow">
+              <div class="modal-header py-2">
+                  <h6 class="modal-title m-0 text-truncate" id="assetPreviewTitle"></h6>
+                  <span class="small text-muted ms-3 flex-shrink-0" id="assetPreviewCounter"></span>
+                  <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="<?= te('Schließen') ?>"></button>
+              </div>
+              <div class="modal-body p-0">
+                  <div class="asset-preview-stage" id="assetPreviewStage"></div>
+              </div>
+              <div class="modal-footer p-2 d-flex justify-content-between bg-subtle">
+                  <div class="d-flex gap-1">
+                      <button type="button" class="btn btn-sm btn-outline-secondary" id="assetPreviewPrev" title="<?= te('Vorherige Datei') ?>"><i class="bi bi-chevron-left"></i></button>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" id="assetPreviewNext" title="<?= te('Nächste Datei') ?>"><i class="bi bi-chevron-right"></i></button>
+                  </div>
+                  <div class="d-flex gap-2">
+                      <a class="btn btn-sm btn-outline-secondary" id="assetPreviewOpen" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i><?= te('In neuem Tab öffnen') ?></a>
+                      <a class="btn btn-sm btn-primary" id="assetPreviewDownload" download><i class="bi bi-download me-1"></i><?= te('Herunterladen') ?></a>
+                  </div>
+              </div>
+          </div>
+      </div>
   </div>
 
   <div class="modal fade" id="deleteAssetModal" tabindex="-1">
@@ -1514,6 +1621,166 @@ require 'includes/layout_start.php';
     const deleteAssetModal = new bootstrap.Modal(document.getElementById('deleteAssetModal'));
     const deleteMilestoneModal = new bootstrap.Modal(document.getElementById('deleteMilestoneModal'));
 
+    // ==========================================
+    // PROJEKTDATEIEN: VORSCHAU, AUSWAHL, ZIP
+    // ==========================================
+    function escHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    const ASSET_ZIP_OK = <?= json_encode(class_exists('ZipArchive')) ?>;
+    const ASSET_TXT = {
+        auswahl:   <?= tjs('Alle auswählen') ?>,
+        gewaehlt:  <?= tjs('%s ausgewählt') ?>,
+        keine:     <?= tjs('Für diesen Dateityp gibt es keine Vorschau.') ?>,
+        zaehler:   <?= tjs('%s von %s') ?>
+    };
+    const assetPreviewModal = new bootstrap.Modal(document.getElementById('assetPreviewModal'));
+    let assetPreviewList = [];
+    let assetPreviewIndex = 0;
+
+    function assetUrl(id, dl) {
+        return 'file?type=asset&id=' + encodeURIComponent(id) + (dl ? '&dl=1' : '');
+    }
+
+    function assetArt(name) {
+        const endung = (String(name).split('.').pop() || '').toLowerCase();
+        if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(endung)) return 'bild';
+        if (endung === 'pdf') return 'pdf';
+        if (endung === 'txt') return 'text';
+        return 'keine';
+    }
+
+    function assetRows(list) {
+        return Array.from(list.querySelectorAll('.asset-row'));
+    }
+
+    function assetZeigen(index) {
+        if (!assetPreviewList.length) return;
+        assetPreviewIndex = (index + assetPreviewList.length) % assetPreviewList.length;
+        const datei = assetPreviewList[assetPreviewIndex];
+        const stage = document.getElementById('assetPreviewStage');
+        const url = assetUrl(datei.id, false);
+
+        document.getElementById('assetPreviewTitle').textContent = datei.name;
+        document.getElementById('assetPreviewCounter').textContent = assetPreviewList.length > 1
+            ? ASSET_TXT.zaehler.replace('%s', assetPreviewIndex + 1).replace('%s', assetPreviewList.length) : '';
+        document.getElementById('assetPreviewDownload').href = assetUrl(datei.id, true);
+        const open = document.getElementById('assetPreviewOpen');
+        open.href = url;
+        document.getElementById('assetPreviewPrev').disabled = assetPreviewList.length < 2;
+        document.getElementById('assetPreviewNext').disabled = assetPreviewList.length < 2;
+
+        stage.replaceChildren();
+        const art = assetArt(datei.name);
+        open.classList.toggle('d-none', art === 'keine');
+        if (art === 'bild') {
+            const img = document.createElement('img');
+            img.className = 'asset-preview-img';
+            img.alt = datei.name;
+            img.src = url;
+            stage.appendChild(img);
+        } else if (art === 'pdf' || art === 'text') {
+            const frame = document.createElement('iframe');
+            frame.className = 'asset-preview-frame';
+            frame.title = datei.name;
+            frame.src = url;
+            stage.appendChild(frame);
+        } else {
+            const leer = document.createElement('div');
+            leer.className = 'asset-preview-empty text-center text-muted';
+            leer.innerHTML = '<i class="bi bi-file-earmark display-4 d-block mb-2"></i>';
+            leer.appendChild(document.createTextNode(ASSET_TXT.keine));
+            stage.appendChild(leer);
+        }
+    }
+
+    function assetAuswahlAktualisieren(list) {
+        const boxen = Array.from(list.querySelectorAll('.asset-select'));
+        if (!boxen.length) return;
+        const gewaehlt = boxen.filter(b => b.checked).length;
+        const alle = list.querySelector('.asset-select-all');
+        if (alle) {
+            alle.checked = gewaehlt === boxen.length;
+            alle.indeterminate = gewaehlt > 0 && gewaehlt < boxen.length;
+        }
+        const zaehler = list.querySelector('.asset-sel-count');
+        if (zaehler) zaehler.textContent = gewaehlt ? ASSET_TXT.gewaehlt.replace('%s', gewaehlt) : ASSET_TXT.auswahl;
+        const knopf = list.querySelector('.asset-dl-selected');
+        if (knopf) {
+            knopf.classList.toggle('d-none', gewaehlt === 0);
+            knopf.querySelector('.asset-dl-selected-label').textContent = gewaehlt;
+        }
+        assetRows(list).forEach(r => r.classList.toggle('is-selected', !!r.querySelector('.asset-select')?.checked));
+    }
+
+    // Mit ZIP-Erweiterung ein Archiv vom Server; ohne sie jede Datei
+    // einzeln, kurz versetzt - sonst verwirft der Browser alle bis auf
+    // den ersten Download.
+    function assetsHerunterladen(list, nurAuswahl) {
+        const rows = assetRows(list).filter(r => !nurAuswahl || r.querySelector('.asset-select')?.checked);
+        if (!rows.length) return;
+        const ids = rows.map(r => r.dataset.assetId);
+        if (ids.length === 1) {
+            window.location.href = assetUrl(ids[0], true);
+            return;
+        }
+        if (ASSET_ZIP_OK) {
+            let url = 'tasks?assets_zip=' + encodeURIComponent(list.dataset.taskId);
+            if (nurAuswahl) url += '&ids=' + ids.map(encodeURIComponent).join(',');
+            window.location.href = url;
+            return;
+        }
+        ids.forEach((id, i) => setTimeout(() => {
+            const a = document.createElement('a');
+            a.href = assetUrl(id, true);
+            a.download = '';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        }, i * 400));
+    }
+
+    document.addEventListener('click', e => {
+        const vorschau = e.target.closest('.asset-preview-link');
+        if (vorschau) {
+            const row = vorschau.closest('.asset-row');
+            const list = row.closest('.asset-list') || row.parentElement;
+            const rows = assetRows(list);
+            assetPreviewList = rows.map(r => ({ id: r.dataset.assetId, name: r.dataset.assetName }));
+            assetZeigen(rows.indexOf(row));
+            assetPreviewModal.show();
+            return;
+        }
+        const alle = e.target.closest('.asset-dl-all');
+        if (alle) { assetsHerunterladen(alle.closest('.asset-list'), false); return; }
+        const auswahl = e.target.closest('.asset-dl-selected');
+        if (auswahl) { assetsHerunterladen(auswahl.closest('.asset-list'), true); return; }
+    });
+
+    document.addEventListener('change', e => {
+        const list = e.target.closest('.asset-list');
+        if (!list) return;
+        if (e.target.classList.contains('asset-select-all')) {
+            list.querySelectorAll('.asset-select').forEach(b => { b.checked = e.target.checked; });
+        }
+        if (e.target.classList.contains('asset-select') || e.target.classList.contains('asset-select-all')) {
+            assetAuswahlAktualisieren(list);
+        }
+    });
+
+    document.getElementById('assetPreviewPrev').addEventListener('click', () => assetZeigen(assetPreviewIndex - 1));
+    document.getElementById('assetPreviewNext').addEventListener('click', () => assetZeigen(assetPreviewIndex + 1));
+    document.getElementById('assetPreviewModal').addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft')  { e.preventDefault(); assetZeigen(assetPreviewIndex - 1); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); assetZeigen(assetPreviewIndex + 1); }
+    });
+    // Beim Schliessen leeren: ein PDF im iframe liefe sonst weiter, und
+    // beim naechsten Oeffnen blitzte kurz die alte Datei auf.
+    document.getElementById('assetPreviewModal').addEventListener('hidden.bs.modal', () => {
+        document.getElementById('assetPreviewStage').replaceChildren();
+    });
+
     // NEU: Funktionen zum Aufrufen der neuen Lösch-Modals
     function openDeleteAssetModal(id) {
         document.getElementById('delete_asset_id').value = id;
@@ -1553,12 +1820,17 @@ require 'includes/layout_start.php';
         if(task.assets.length > 0) {
             task.assets.forEach(a => {
                 // Bei mehreren Beteiligten sagt "Kunde" nicht mehr, wer es war.
+                // Name und Hochladender kommen aus dem Portal, also vom
+                // Kunden - beides wird escaped, bevor es in innerHTML geht.
+                // Vorher stand der Dateiname roh im Markup: ein Name
+                // mit img-Tag und onerror-Attribut lief hier als Skript.
                 const lader = (a.uploaded_by_name || '').trim();
-                let badge = (a.uploaded_by === 'admin') 
-                    ? '<span class="badge bg-primary me-2" style="font-size:9px; padding:3px 5px;">Admin</span>' 
-                    : '<span class="badge bg-secondary me-2" style="font-size:9px; padding:3px 5px;">' + (lader || 'Kunde') + '</span>';
-                    
-                assetHtml += `<div class="d-flex justify-content-between align-items-center mb-1 bg-surface p-2 rounded border small shadow-sm"><span class="text-truncate d-flex align-items-center" style="max-width: 70%;">${badge} ${a.file_name}</span><div class="d-flex gap-2"><a href="file?type=asset&id=${a.id}&dl=1" download><i class="bi bi-download"></i></a><button type="button" class="btn btn-link text-danger p-0 shadow-none" onclick="openDeleteAssetModal(${a.id})"><i class="bi bi-trash"></i></button></div></div>`;
+                const id = parseInt(a.id, 10);
+                let badge = (a.uploaded_by === 'admin')
+                    ? '<span class="badge bg-primary me-2" style="font-size:9px; padding:3px 5px;">Admin</span>'
+                    : '<span class="badge bg-secondary me-2" style="font-size:9px; padding:3px 5px;">' + escHtml(lader || 'Kunde') + '</span>';
+
+                assetHtml += `<div class="asset-row d-flex justify-content-between align-items-center mb-1 bg-surface p-2 rounded border small shadow-sm" data-asset-id="${id}" data-asset-name="${escHtml(a.file_name)}"><span class="text-truncate d-flex align-items-center" style="max-width: 70%;">${badge} <button type="button" class="btn btn-link p-0 text-start text-truncate text-reset asset-preview-link">${escHtml(a.file_name)}</button></span><div class="d-flex gap-2"><button type="button" class="btn btn-link text-secondary p-0 shadow-none asset-preview-link"><i class="bi bi-eye"></i></button><a href="file?type=asset&id=${id}&dl=1" download><i class="bi bi-download"></i></a><button type="button" class="btn btn-link text-danger p-0 shadow-none" onclick="openDeleteAssetModal(${id})"><i class="bi bi-trash"></i></button></div></div>`;
             });
         } else { assetHtml = '<span class="small text-muted"><?= te('Keine Dokumente.') ?></span>'; }
         document.getElementById('e_assets').innerHTML = assetHtml;

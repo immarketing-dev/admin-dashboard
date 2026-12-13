@@ -167,8 +167,29 @@ task_users_abgleichen($pdo, $relaunch, 1, [2, 3]);
 task_links_abgleichen($pdo, $wartung, [['task' => $relaunch, 'kind' => 'follow_up', 'note' => 'Pflege danach']]);
 task_links_abgleichen($pdo, $relaunch, [['task' => $storno, 'kind' => 'related', 'note' => '']]);
 
+// Uploads: einer vom Kunden mit einem Namen, der Markup sein will.
+$pdo->exec("INSERT INTO client_assets (task_id, file_name, file_path, uploaded_by) VALUES ($relaunch, '<img src=x onerror=alert(1)>.png', 'uploads/client_assets/1_x.png', 'client')");
+$pdo->exec("INSERT INTO client_assets (task_id, file_name, file_path, uploaded_by) VALUES ($relaunch, 'Angebot.pdf', 'uploads/client_assets/2_a.pdf', 'admin')");
+
 $html = pruefe($pdo, [], 'daten');
 enthaelt($html, 'Relaunch &lt;Hofmann&gt;', 'daten: Titel maskiert');
+enthaelt($html, 'class="asset-list p-2 bg-subtle rounded border mb-0" data-task-id="' . $relaunch . '"', 'daten: Dateiliste mit Projekt');
+enthaelt($html, 'asset-select-all', 'daten: Alle auswaehlen');
+enthaelt($html, 'asset-dl-all', 'daten: Alle herunterladen');
+enthaelt($html, 'asset-dl-selected', 'daten: Auswahl herunterladen');
+enthaelt($html, 'asset-preview-link', 'daten: Vorschau-Link');
+enthaelt($html, 'id="assetPreviewModal"', 'daten: Vorschaufenster');
+enthaelt($html, 'data-asset-name="&lt;img src=x onerror=alert(1)&gt;.png"', 'daten: Dateiname im Attribut maskiert');
+enthaelt_nicht($html, '<img src=x onerror', 'daten: Dateiname nie roh im Markup');
+enthaelt($html, 'escHtml(a.file_name)', 'daten: Bearbeiten-Fenster maskiert den Dateinamen');
+// Im onclick-Attribut steht das Projekt als JSON. Ein "&quot;" im
+// Dateinamen wuerde der Browser zu " zuruecklesen und damit den
+// JS-String beenden - deshalb muessen & und " als \u-Folgen hinaus.
+$pdo->exec("INSERT INTO client_assets (task_id, file_name, file_path, uploaded_by) VALUES ($relaunch, 'x&quot;-alert(2)-&quot;.png', 'uploads/client_assets/3_x.png', 'client')");
+$html2 = pruefe($pdo, [], 'daten: onclick');
+enthaelt_nicht($html2, 'x&quot;-alert(2)', 'daten: & im onclick-JSON kodiert');
+enthaelt($html2, 'x\\u0026quot;-alert(2)', 'daten: & als \\u0026');
+$pdo->exec("DELETE FROM client_assets WHERE file_path = 'uploads/client_assets/3_x.png'");
 enthaelt($html, '+1 <abbr', 'daten: Partner-Kennzeichen am Zaehler');
 enthaelt($html, 'assignee-dot is-lead', 'daten: Lead-Kreis');
 enthaelt($html, 'is-inactive', 'daten: inaktiver Zustaendiger');
