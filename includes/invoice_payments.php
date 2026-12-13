@@ -51,6 +51,52 @@ const ZAHLUNG_EPSILON = 0.005;
 const RECHNUNG_OFFEN_SQL =
     "(f.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.finance_id = f.id), 0))";
 
+/**
+ * Was zu einer Rechnung tatsächlich eingegangen ist, als SQL-Ausdruck.
+ * Gegenstück zu RECHNUNG_OFFEN_SQL; erwartet die finances-Zeile als `f`.
+ */
+const RECHNUNG_BEZAHLT_SQL =
+    "COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.finance_id = f.id), 0)";
+
+/**
+ * Die Kennzahlen der Finanzseite aus einer Liste von Zeilen.
+ *
+ * Jede Zeile braucht type, status, amount und bezahlt (RECHNUNG_BEZAHLT_SQL).
+ *
+ * Vorher zählte eine Einnahme nur mit vollem Betrag und nur im Status
+ * „Bezahlt", und „Offen" zählte immer den vollen Betrag. Bei einer
+ * Rechnung über 1.000 €, von der 400 € eingegangen sind, standen damit
+ * 1.000 € als offene Forderung da und die 400 € nirgends - genau die
+ * Stelle, an der man nach einer Anzahlung nachsieht.
+ *
+ * Stornierte Rechnungen zählen weder als Einnahme noch als offen.
+ *
+ * @param array<int, array<string, mixed>> $zeilen
+ * @return array{einnahmen: float, ausgaben: float, offen: float, saldo: float}
+ */
+function finanz_kennzahlen(array $zeilen): array
+{
+    $ein = 0.0; $aus = 0.0; $offen = 0.0;
+    foreach ($zeilen as $z) {
+        $betrag = (float) ($z['amount'] ?? 0);
+        if (($z['type'] ?? '') !== 'INCOME') {
+            $aus += $betrag;
+            continue;
+        }
+        $status = (string) ($z['status'] ?? '');
+        if ($status === 'Storniert') {
+            continue;
+        }
+        $bezahlt = (float) ($z['bezahlt'] ?? 0);
+        $ein += $bezahlt;
+        if ($status === 'Offen' || $status === 'Überfällig') {
+            $offen += rechnung_offen($betrag, $bezahlt);
+        }
+    }
+    $ein = round($ein, 2); $aus = round($aus, 2); $offen = round($offen, 2);
+    return ['einnahmen' => $ein, 'ausgaben' => $aus, 'offen' => $offen, 'saldo' => round($ein - $aus, 2)];
+}
+
 /** Alle Zahlungen zu einer Rechnung, jüngste zuerst. */
 function zahlungen_einer_rechnung(PDO $pdo, int $finanz_id): array
 {

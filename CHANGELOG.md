@@ -118,6 +118,24 @@ private history.
   stay numbers.
 
 ### Fixed
+- **Duplicate recurring invoices from overlapping cron runs.**
+  `vorlage_ausfuehren()` inserted the invoice first and only then moved
+  `next_run` on with a condition on its old value, so a second run that
+  had read the same template still created its own invoice with its own
+  number. The template's date is now claimed first, and the invoice is
+  created only if that claim succeeded, both in one transaction.
+- **Finance KPIs ignored partial payments.** The income, open and balance
+  tiles and the chart counted an invoice only at its full amount and only
+  once its status was "Bezahlt"; an open invoice counted fully as
+  outstanding. A 1,000 € invoice with 400 € received showed 1,000 € open
+  and 400 € nowhere. They now use the payment journal
+  (`RECHNUNG_BEZAHLT_SQL`, `finanz_kennzahlen()`); cancelled invoices
+  count neither way.
+- **Final signed PDF could stop matching its stored hash.** Two signers
+  completing a document at the same moment both wrote `<id>_final.pdf`;
+  the losing request could overwrite the winner's file after its SHA-256
+  was saved. The final PDF / certificate now gets a random suffix, and
+  the losing request removes only its own file.
 - **Client activity missing from the dashboard.** The sidebar badge
   counted entries the portal-activity tile never showed: posts to the
   project discussion (`project_comments`) were not queried at all;

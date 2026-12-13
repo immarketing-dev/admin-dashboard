@@ -202,6 +202,39 @@ $checks['Status nach dem Nachfuellen unveraendert']
    && rechnung_status_ableiten($m, $offen1)   === 'Offen';
 
 // =====================================================================
+// Kennzahlen der Finanzseite: Teilzahlungen zaehlen mit
+// =====================================================================
+$k = finanz_kennzahlen([
+    ['type' => 'INCOME',  'status' => 'Offen',      'amount' => '1000.00', 'bezahlt' => '400.00'],
+    ['type' => 'INCOME',  'status' => 'Bezahlt',    'amount' => '500.00',  'bezahlt' => '500.00'],
+    ['type' => 'INCOME',  'status' => 'Überfällig', 'amount' => '200.00',  'bezahlt' => '0'],
+    ['type' => 'INCOME',  'status' => 'Storniert',  'amount' => '999.00',  'bezahlt' => '100.00'],
+    ['type' => 'EXPENSE', 'status' => 'Bezahlt',    'amount' => '300.00',  'bezahlt' => '0'],
+]);
+$checks['KPI: Anzahlung zaehlt als Einnahme']      = $k['einnahmen'] === 900.00;
+$checks['KPI: offen ist der Rest, nicht der Betrag'] = $k['offen'] === 800.00;
+$checks['KPI: Storno zaehlt nirgends']             = $k['einnahmen'] === 900.00 && $k['offen'] === 800.00;
+$checks['KPI: Ausgaben unveraendert']              = $k['ausgaben'] === 300.00;
+$checks['KPI: Saldo']                              = $k['saldo'] === 600.00;
+$checks['KPI: leere Liste']                        = finanz_kennzahlen([]) === ['einnahmen' => 0.0, 'ausgaben' => 0.0, 'offen' => 0.0, 'saldo' => 0.0];
+
+// Dieselbe Rechnung mit echter Abfrage, so wie finances.php sie stellt.
+$kpi_db = new SqliteSpiegelPDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+foreach (nach_sqlite(file_get_contents($wurzel . '/install/schema.sql')) as $anweisung) {
+    $kpi_db->exec($anweisung);
+}
+$kpi_db->exec("INSERT INTO finances (id, type, title, amount, status, record_date) VALUES
+    (1, 'INCOME', 'Anzahlung', 1000, 'Offen', '$heute'),
+    (2, 'INCOME', 'Voll', 500, 'Bezahlt', '$heute'),
+    (3, 'EXPENSE', 'Server', 300, 'Bezahlt', '$heute')");
+$kpi_db->exec("INSERT INTO payments (finance_id, amount, paid_at, source) VALUES (1, 400, '$heute', 'manual'), (2, 500, '$heute', 'manual')");
+$k2 = finanz_kennzahlen($kpi_db->query(
+    "SELECT f.type, f.status, f.amount, " . RECHNUNG_BEZAHLT_SQL . " AS bezahlt FROM finances f WHERE deleted_at IS NULL AND 1=1"
+)->fetchAll(PDO::FETCH_ASSOC));
+$checks['KPI aus der Datenbank: Einnahmen'] = $k2['einnahmen'] === 900.00;
+$checks['KPI aus der Datenbank: offen']     = $k2['offen'] === 600.00;
+
+// =====================================================================
 $fail = 0;
 foreach ($checks as $name => $ok) {
     echo ($ok ? 'PASS' : 'FAIL') . "  $name\n";

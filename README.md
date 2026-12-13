@@ -48,8 +48,10 @@ mode works, and how to run one yourself, is in [docs/DEMO.md](docs/DEMO.md).
   24-hour history per address, an inbox for leads coming from your
   website's contact form. The widgets can be rearranged and the layout is
   remembered per user
-- **Projects** — milestones, file attachments, time tracking with a
-  running timer, client feedback straight from the portal
+- **Projects** — milestones, file attachments with an in-page preview and
+  ZIP download, time tracking with a running timer, client feedback
+  straight from the portal; cards or a compact list view (also for
+  contacts)
 - **Kanban board** — drag and drop across three columns
 - **Calendar** — deadlines and due dates, appointments with .ics
   invitations
@@ -60,8 +62,9 @@ mode works, and how to run one yourself, is in [docs/DEMO.md](docs/DEMO.md).
 **Money**
 
 - **Finances** — income and expenses, invoice PDFs, receipts attached to
-  expenses with a yearly CSV or ZIP export, recurring entries, payment
-  reminders in stages, charts by month, year or lifetime
+  expenses with a yearly CSV or ZIP export, part payments recorded per
+  invoice, recurring entries, payment reminders in stages, charts by
+  month, year or lifetime
 - **Quotes** — PDF generation, status tracking, one-click conversion to an
   invoice or to a project with milestones, e-mail delivery with the PDF
   attached
@@ -69,12 +72,19 @@ mode works, and how to run one yourself, is in [docs/DEMO.md](docs/DEMO.md).
   sector customers, and a Girocode (EPC069-12) on the printed invoice
 - **Reports** — revenue per client, outstanding invoices by age, hours
   worked but not yet billed, and a timesheet with CSV export
+- **Documents with electronic signature** — contracts and agreements
+  written from templates with placeholders or uploaded as PDF, signed in
+  the client portal with a drawn signature and PIN confirmation; the
+  finished PDF carries an audit log, and every step is recorded in a
+  hash-chained event log
 
 **People and access**
 
 - **CRM** — contacts, companies, portal access per contact
-- **Client portal** — projects, milestone approval, file upload, tickets,
-  invoices and shared wiki articles, reached with a token and a PIN
+- **Client portal** — projects, milestone approval, large file uploads in
+  chunks, tickets, invoices, documents to sign and shared wiki articles,
+  reached with a token and a PIN, optionally on its own domain; clients
+  get an e-mail when something new arrives for them
 - **Multiple users with roles** — administration, staff, accounting; every
   log entry and every tracked hour carries who it was
 - **Two-factor sign-in** — TOTP with backup codes, plus a password reset

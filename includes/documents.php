@@ -1059,7 +1059,12 @@ function dok_abschliessen(PDO $pdo, int $doc_id): bool
     unset($_s);
     $pdf = dok_pdf_abschluss($doc, $signers, dok_ereignisse($pdo, $doc_id), $kette['ok'], dok_wurzel());
     $upload = $doc['source'] === 'upload';
-    $name = $doc_id . ($upload ? '_certificate.pdf' : '_final.pdf');
+    // Zufallsanteil im Namen wie bei den Unterschriftsbildern: schliessen
+    // zwei gleichzeitig letzte Unterschriften ab, schreibt jede ihre eigene
+    // Datei. Mit festem Namen konnte die unterlegene Anfrage das PDF der
+    // erfolgreichen ueberschreiben - der gespeicherte SHA-256 passte dann
+    // nicht mehr zur Datei, und genau dieser Hash ist der Nachweis.
+    $name = $doc_id . ($upload ? '_certificate_' : '_final_') . bin2hex(random_bytes(8)) . '.pdf';
     $rel = dok_datei_schreiben($name, $pdf);
     $hash = hash('sha256', $pdf);
 
@@ -1069,6 +1074,8 @@ function dok_abschliessen(PDO $pdo, int $doc_id): bool
     $st = $pdo->prepare($sql);
     $st->execute([dok_jetzt(), $rel, $hash, $doc_id]);
     if ($st->rowCount() !== 1) {
+        // Ein anderer Abschluss war schneller - nur die eigene Datei weg.
+        dok_datei_loeschen($rel);
         return false;
     }
     dok_ereignis($pdo, $doc_id, 'completed', ['actor' => 'System', 'doc_sha256' => $hash,
