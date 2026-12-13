@@ -193,12 +193,14 @@ function portal_aktivitaeten_zaehlen(array $eintraege): array
  */
 function portal_aktivitaeten_ausblenden(PDO $pdo, array $schluessel): int
 {
+    // Tabelle und Spalte je Art. Fest im Code, nie aus der Anfrage -
+    // die Art aus dem Formular waehlt nur einen dieser Eintraege aus.
     $spalten = [
-        'upload'          => 'UPDATE client_assets SET dashboard_seen = 1 WHERE id IN (%s)',
-        'approval'        => 'UPDATE task_milestones SET approval_seen = 1 WHERE id IN (%s)',
-        'feedback'        => 'UPDATE tasks SET feedback_seen = 1 WHERE id IN (%s)',
-        'ms_comment'      => 'UPDATE milestone_comments SET admin_seen = 1 WHERE id IN (%s)',
-        'project_comment' => 'UPDATE project_comments SET admin_seen = 1 WHERE id IN (%s)',
+        'upload'          => ['client_assets',      'dashboard_seen'],
+        'approval'        => ['task_milestones',    'approval_seen'],
+        'feedback'        => ['tasks',              'feedback_seen'],
+        'ms_comment'      => ['milestone_comments', 'admin_seen'],
+        'project_comment' => ['project_comments',   'admin_seen'],
     ];
 
     $je_art = [];
@@ -212,7 +214,9 @@ function portal_aktivitaeten_ausblenden(PDO $pdo, array $schluessel): int
     foreach ($je_art as $art => $ids) {
         $ids = array_values($ids);
         try {
-            $st = $pdo->prepare(sprintf($spalten[$art], implode(',', array_fill(0, count($ids), '?'))));
+            [$tabelle, $spalte] = $spalten[$art];
+            $platz = implode(',', array_fill(0, count($ids), '?'));
+            $st = $pdo->prepare("UPDATE $tabelle SET $spalte = 1 WHERE id IN ($platz)");
             $st->execute($ids);
             $beruehrt += $st->rowCount();
         } catch (PDOException $e) {
