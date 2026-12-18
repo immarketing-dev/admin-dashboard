@@ -87,12 +87,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['action'])) {
                 $mail->SMTPAuth   = true;
                 $mail->Username   = SMTP_USER;
                 $mail->Password   = SMTP_PASS; 
-                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+                // Nach Port, wie an den übrigen Versandstellen: seit das Postfach
+                // den Port liefert, kann hier 465 (SSL) stehen, und STARTTLS darauf
+                // wartete bis zum PHPMailer-Zeitlimit von 300 s.
+                $mail->SMTPSecure = (SMTP_PORT == 587) ? 'tls' : 'ssl';
+                $mail->Timeout    = 15;
                 $mail->Port       = SMTP_PORT;
                 $mail->CharSet    = 'UTF-8';
 
                 // Absender & Namen dynamisch
-                $mail->setFrom(setting('admin_email', ADMIN_EMAIL), setting('company_name', COMPANY_NAME));
+                $mail->setFrom(mail_absender(setting('admin_email', ADMIN_EMAIL)), setting('company_name', COMPANY_NAME));
                 $mail->addAddress($c['email'], $c['name']);
                 $mail->addReplyTo(setting('support_email', SUPPORT_EMAIL), setting('company_short', COMPANY_SHORT));
 
@@ -119,7 +123,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['action'])) {
                 $mail->Subject = $_m['subject'];
                 $mail->Body    = $_m['html'];
                 $mail->AltBody = $_m['text'] . "\n\n" . $portal_link;
-                $mail->send();
+                $mail->send(); mailbox_gesendet_ablegen($mail);
                 
                 log_event($pdo, 'MAIL_SENT', "Portal-Link via E-Mail an ".$c['name']." gesendet.");
                 mail_protokollieren($pdo, 'portal_access', $c['email'], $_m['subject'], true,

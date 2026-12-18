@@ -5,6 +5,7 @@ require_once __DIR__ . '/includes/portal_activity.php';
 require_once 'includes/uptime.php';
 require_once 'includes/auth.php';
 require_once 'includes/dashboard_layout.php';
+require_once 'includes/mailbox.php';
 
 // ==========================================
 // AKTIONEN (Inbox, Portal & Monitoring)
@@ -593,6 +594,20 @@ require 'includes/layout_start.php';
            </div>
         </div>
       <?php dash_widget_close(); ?>
+
+      <?php if (dash_widget_erlaubt('mail')): dash_widget_open('mail'); ?>
+        <?php $mail_ungelesen = mailbox_ungelesen($pdo, 1)['anzahl']; ?>
+        <div class="widget-box widget-accent-left h-100">
+          <div class="widget-title">
+            <span><i class="bi bi-envelope"></i> <?= te('Neue E-Mails') ?></span>
+            <span class="d-flex align-items-center gap-2">
+              <span class="widget-count<?= $mail_ungelesen > 0 ? ' widget-count-primary' : '' ?>" id="mail_count"><?= $mail_ungelesen ?></span>
+              <a href="mail" class="btn btn-sm btn-link p-0 text-muted" aria-label="<?= te('Postfach öffnen') ?>"><i class="bi bi-arrow-right"></i></a>
+            </span>
+          </div>
+          <div id="mail_widget_body"><?= mail_widget_html($pdo) ?></div>
+        </div>
+      <?php dash_widget_close(); endif; ?>
 
       <?php if (dash_widget_erlaubt('tickets')): dash_widget_open('tickets'); ?>
         <div class="widget-box widget-accent-left h-100">
@@ -1346,10 +1361,12 @@ require 'includes/layout_start.php';
             feedbacks:   <?= $count_feedbacks ?>,
             ms_comments: <?= $count_ms_comments ?>,
             pc_comments: <?= $count_pc_comments ?>,
+            mail_count:  <?= darf_sehen('mail.php') ? (int) mailbox_ungelesen($pdo, 1)['anzahl'] : 0 ?>,
         };
 
         const toastDefs = {
             leads:       { icon: 'bi-envelope-paper-fill', bg: 'bg-warning',  tc: 'text-dark',  btn: 'btn-close-dark',  msg: n => n + ' <?= te('neue Website-Anfrage(n)!') ?>' },
+            mail_count:  { icon: 'bi-envelope-fill', bg: '', tc: 'text-white', btn: 'btn-close-white', msg: n => n + ' <?= te('ungelesene E-Mail(s)!') ?>', style: 'background:var(--color-primary);color:var(--text-invert);' },
             tickets:     { icon: 'bi-life-preserver',      bg: 'bg-danger',   tc: 'text-white', btn: 'btn-close-white', msg: n => n + ' <?= te('offene(s) Support-Ticket(s)!') ?>' },
             uploads:     { icon: 'bi-cloud-arrow-up-fill', bg: 'bg-info',     tc: 'text-dark',  btn: 'btn-close-dark',  msg: n => n + ' <?= te('neue Datei(en) im Portal!') ?>' },
             approvals:   { icon: 'bi-check-circle-fill',   bg: 'bg-success',  tc: 'text-white', btn: 'btn-close-white', msg: n => n + ' <?= te('abgesegnete(r) Meilenstein(e)!') ?>' },
@@ -1564,9 +1581,20 @@ require 'includes/layout_start.php';
                     try { if (data.leads_list   !== undefined) renderLeadsWidget(data.leads_list);   } catch(e) { console.warn('[poll] renderLeads:', e); }
                     try { if (data.deadlines    !== undefined) renderDeadlinesWidget(data.deadlines_count || 0, data.deadlines); } catch(e) { console.warn('[poll] renderDeadlines:', e); }
                     try { if (data.termine      !== undefined) renderTermineWidget(data.termine_count || 0, data.termine);       } catch(e) { console.warn('[poll] renderTermine:', e); }
+                    // Mail: der Server liefert das fertige HTML aus mail_widget_html() -
+                    // dieselbe Funktion wie beim Laden, also keine zweite Vorlage hier.
+                    try {
+                        if (data.mail_html !== undefined) {
+                            const mb = document.getElementById('mail_widget_body');
+                            if (mb) mb.innerHTML = data.mail_html;
+                            setWidgetCount('mail_count', data.mail_count || 0, 'widget-count-primary');
+                            const sb = document.getElementById('sbMailBadge');
+                            if (sb) { sb.textContent = data.mail_count || 0; sb.classList.toggle('d-none', !data.mail_count); }
+                        }
+                    } catch(e) { console.warn('[poll] renderMail:', e); }
 
                     // Toast-Loop – läuft immer, unabhängig von Widget-Fehlern
-                    for (const key of ['leads','tickets','uploads','approvals','feedbacks','ms_comments','pc_comments']) {
+                    for (const key of ['leads','tickets','uploads','approvals','feedbacks','ms_comments','pc_comments','mail_count']) {
                         const newVal = data[key] ?? 0;
                         if (newVal > (prev[key] ?? 0)) injectToast(toastDefs[key], newVal);
                         prev[key] = newVal;

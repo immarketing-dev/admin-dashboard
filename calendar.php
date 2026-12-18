@@ -161,16 +161,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     $mail->SMTPAuth   = true;
                     $mail->Username   = SMTP_USER;
                     $mail->Password   = SMTP_PASS;
-                    $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+                    // Nach Port, wie an den übrigen Versandstellen: seit das Postfach
+                    // den Port liefert, kann hier 465 (SSL) stehen, und STARTTLS darauf
+                    // wartete bis zum PHPMailer-Zeitlimit von 300 s.
+                    $mail->SMTPSecure = (SMTP_PORT == 587) ? 'tls' : 'ssl';
+                    $mail->Timeout    = 15;
                     $mail->Port       = SMTP_PORT;
                     $mail->CharSet    = 'UTF-8';
-                    $mail->setFrom(setting('admin_email', ADMIN_EMAIL), setting('company_name', COMPANY_NAME));
+                    $mail->setFrom(mail_absender(setting('admin_email', ADMIN_EMAIL)), setting('company_name', COMPANY_NAME));
                     $mail->addAddress($ec['email'], $ec['name']);
                     $mail->Subject    = $_m['subject'];
                     $mail->isHTML(true);
                     $mail->Body       = $html_body;
                     $mail->AltBody    = $alt_body;
-                    $mail->send();
+                    $mail->send(); mailbox_gesendet_ablegen($mail);
                     mail_protokollieren($pdo, 'event_invite', $ec['email'], $_m['subject'], true,
                         null, 'Termin: ' . ($ev['title'] ?? ''));
                 } catch (Exception $e) {

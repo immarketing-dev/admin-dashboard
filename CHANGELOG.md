@@ -9,6 +9,45 @@ private history.
 ## [Unreleased]
 
 ### Added
+- **E-mail: a mailbox inside the panel.** New page `mail` (admin only)
+  with folders, message list, reading pane, search, compose, reply,
+  reply all, forward (including the original attachments), drafts,
+  flags, move, spam and a trash that can be emptied. One mailbox for the
+  whole panel, set up under Settings → Postfach: address, IMAP and SMTP
+  server, password and signature, with presets for IONOS, Strato, GMX,
+  WEB.DE and Gmail. Saving first logs in to IMAP and SMTP and refuses to
+  store anything that cannot log in. Folders and headers are mirrored in
+  two new tables (`mail_folders`, `mail_messages`, schema 27); bodies and
+  attachments stay on the server and are fetched when a message is
+  opened. The IMAP client is our own (`includes/imap.php`,
+  `includes/mime.php`, no new dependency): PHP 8.4 dropped ext-imap, and
+  the server does the MIME splitting via `BODYSTRUCTURE`. Folders without
+  SPECIAL-USE are recognised by their German and English names, and
+  servers without `MOVE` fall back to COPY + EXPUNGE.
+- **Dashboard widget "Neue E-Mails".** Unread messages in the inbox,
+  newest first, each linking to the message; the sidebar shows the unread
+  count. While the panel is open, `ajax_poll` synchronises the inbox at
+  most every 90 seconds (one sync even with several open windows); the
+  hourly cron syncs all folders. The widget HTML comes from one PHP
+  function for both the first render and the poll.
+- **System mails through the mailbox.** Once a mailbox is set up, every
+  mail the panel sends (invoices, quotes, reminders, portal
+  notifications, password resets) goes through it instead of the `.env`
+  SMTP values, uses its address as sender and is filed in its Sent
+  folder. Filing failures are logged and never turn a sent mail into a
+  failure. Without a mailbox nothing changes.
+
+### Security
+- **HTML mail is displayed in a sandboxed iframe** without
+  `allow-scripts` and without `allow-same-origin`, after server-side
+  cleaning (`includes/mail_html.php`): script, frames, forms, event
+  attributes, `javascript:` links, `@import` and external resources are
+  removed. External images are blocked (tracking pixels) and the reading
+  pane says how many. Attachments are always served as downloads.
+- **The mailbox password is stored encrypted** (AES-256-GCM,
+  `includes/secret.php`) with a key `APP_KEY` from `.env`, so database
+  backups only contain ciphertext. Without `APP_KEY` the settings tab
+  refuses to save and shows a freshly generated line to paste.
 - **Project uploads: preview, select, download as ZIP.** On the projects
   page, the uploads of a project open in a preview window with one click
   (images, PDF and text inline, others offer the download), with

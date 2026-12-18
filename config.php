@@ -33,10 +33,8 @@ define('COLOR_PRIMARY', env('COLOR_PRIMARY', '#149ddd'));
 define('COLOR_SIDEBAR', env('COLOR_SIDEBAR', '#040b14'));
 
 // ── E-Mail ─────────────────────────────────────────────────────────
-define('SMTP_HOST', env('SMTP_HOST', ''));
-define('SMTP_USER', env('SMTP_USER', ''));
-define('SMTP_PASS', env('SMTP_PASS', ''));
-define('SMTP_PORT', (int) env('SMTP_PORT', '587'));
+// Die SMTP_*-Konstanten stehen weiter unten, nach setting(): seit es
+// das Postfach in den Einstellungen gibt, hat es Vorrang vor der .env.
 
 // ── Demo-Modus (standardmäßig aus) ─────────────────────────────────
 // Öffentlich erreichbares, schreibgeschütztes Panel ohne Anmeldung.
@@ -145,6 +143,18 @@ function asset(string $pfad): string {
     }
     return $cache[$pfad];
 }
+
+// ── Versand: Postfach aus den Einstellungen, sonst .env ───────────
+// Erst hier, weil das Postfach in `settings` steht. Alle Versandwege -
+// auch die alten PHPMailer-Blöcke - lesen diese Konstanten.
+require_once __DIR__ . '/includes/mail_konto.php';
+(function () {
+    $smtp = mail_smtp_werte();
+    define('SMTP_HOST', $smtp['host']);
+    define('SMTP_USER', $smtp['user']);
+    define('SMTP_PASS', $smtp['pass']);
+    define('SMTP_PORT', (int) $smtp['port']);
+})();
 
 // Eigene Portal-Domain: Links bauen, fremde Seiten dort sperren, alte
 // Portal-Links umleiten - siehe includes/portal_domain.php.

@@ -22,3 +22,10 @@
 # Die Adresse ist ohnehin nicht geheim: jedes Zertifikat einer Subdomain
 # steht in den oeffentlichen Certificate-Transparency-Protokollen.
 admin.david-imminger.de/demo
+
+# Die Anbieter-Auswahl im Postfach-Reiter (includes/mail_konto.php,
+# MAILBOX_ANBIETER). Der SMTP-Server von IONOS steht dort neben Strato,
+# GMX, WEB.DE und Gmail als oeffentliche Anbieterangabe - er sagt nichts
+# ueber eine bestimmte Installation. Bewusst eng gefasst: nur genau die
+# Schreibweise in dieser Tabelle, nicht der Hostname an beliebiger Stelle.
+'smtp_host' => 'smtp.ionos.de',

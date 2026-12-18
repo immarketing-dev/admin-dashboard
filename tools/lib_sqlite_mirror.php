@@ -84,6 +84,10 @@ function nach_sqlite(string $sql): array
                                  'INTEGER PRIMARY KEY AUTOINCREMENT', $teil);
             $teil = preg_replace('/\bENUM\s*\([^)]*\)/is', 'TEXT', $teil);
             $teil = preg_replace('/\bON UPDATE CURRENT_TIMESTAMP\b/i', '', $teil);
+            // Spaltenweise Zeichensatz/Sortierung (mail_folders.name ist
+            // utf8mb4_bin, weil IMAP-Ordnernamen case-sensitiv sind).
+            // SQLite vergleicht Text ohnehin binaer - die Angabe entfaellt.
+            $teil = preg_replace('/\s+CHARACTER\s+SET\s+\w+(\s+COLLATE\s+\w+)?/i', '', $teil);
             $teil = preg_replace('/\b(LONGTEXT|MEDIUMTEXT|JSON)\b/i', 'TEXT', $teil);
             $teil = preg_replace('/\b(DATETIME|TIMESTAMP|DATE|TIME)\b/i', 'TEXT', $teil);
             $teil = preg_replace('/\bDECIMAL\s*\(\s*\d+\s*,\s*\d+\s*\)/i', 'REAL', $teil);

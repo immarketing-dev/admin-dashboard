@@ -18,6 +18,7 @@
 
 require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/mail_log.php';
+require_once __DIR__ . '/mail_konto.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception as PHPMailerException;
@@ -85,7 +86,7 @@ function mail_versenden_roh(array $opt): array
         $mail->SMTPSecure = (SMTP_PORT == 587) ? 'tls' : 'ssl';
         $mail->Port       = SMTP_PORT;
         $mail->CharSet    = 'UTF-8';
-        $mail->setFrom(ADMIN_EMAIL, COMPANY_NAME);
+        $mail->setFrom(mail_absender(ADMIN_EMAIL), COMPANY_NAME);
         $mail->addAddress($to);
         $mail->Subject = (string) ($opt['subject'] ?? '');
         // Die Portal-Benachrichtigungen uebergeben den fertigen HTML-Rahmen
@@ -107,7 +108,7 @@ function mail_versenden_roh(array $opt): array
             $mail->addAttachment($anhang, (string) ($opt['attachment_name'] ?? basename($anhang)));
         }
 
-        $mail->send();
+        $mail->send(); mailbox_gesendet_ablegen($mail);
         return ['ok' => true, 'error' => ''];
     } catch (PHPMailerException $e) {
         return ['ok' => false, 'error' => $e->getMessage()];

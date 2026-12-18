@@ -274,6 +274,28 @@ foreach (['company', 'design', 'system', 'users', 'security'] as $reiter) {
     pruefe($pdo, ['tab' => $reiter], "tab/$reiter");
 }
 
+// ── Postfach-Reiter ──────────────────────────────────────────────────
+// Ohne APP_KEY: Hinweis mit einer fertigen Zeile fuer die .env, und das
+// Passwortfeld bleibt leer - es wird nie vorbefuellt.
+putenv('APP_KEY');
+$mb = pruefe($pdo, ['tab' => 'mailbox'], 'tab/mailbox ohne Schluessel');
+if ($mb !== null) {
+    $ok = strpos($mb, 'APP_KEY=') !== false && strpos($mb, 'name="mailbox_pass" value=""') !== false
+       && strpos($mb, 'value="test_mailbox"') !== false && strpos($mb, 'IONOS') !== false;
+    echo ($ok ? 'PASS' : 'FAIL') . "  Postfach-Reiter: Schluesselhinweis, leeres Passwortfeld, Testknopf, Anbieterliste\n";
+    if (!$ok) $fehler++;
+}
+require_once $wurzel . '/includes/secret.php';
+putenv('APP_KEY=' . secret_key_erzeugen());
+$pdo->exec("INSERT INTO settings (k, v) VALUES ('mailbox_email', 'post@example.com'), ('mailbox_imap_host', 'imap.example.com'), ('mailbox_pass_enc', '" . secret_encrypt('geheim') . "')");
+$mb = pruefe($pdo, ['tab' => 'mailbox'], 'tab/mailbox eingerichtet');
+if ($mb !== null) {
+    $ok = strpos($mb, 'post@example.com') !== false && strpos($mb, 'geheim') === false && strpos($mb, 'value="remove_mailbox"') !== false;
+    echo ($ok ? 'PASS' : 'FAIL') . "  Postfach-Reiter: Adresse sichtbar, Passwort nie im Markup, Entfernen angeboten\n";
+    if (!$ok) $fehler++;
+}
+$pdo->exec("DELETE FROM settings WHERE k LIKE 'mailbox%'");
+putenv('APP_KEY');
 // =====================================================================
 // Speichern
 // =====================================================================
@@ -403,6 +425,36 @@ if ($nachher !== null) {
     behaupte('als angepasst gekennzeichnet',
         strpos($nachher, 'Auf Standard zurücksetzen') !== false);
 }
+
+// --- Postfach: gespeichertes Passwort geht nicht an einen fremden Server ---
+// "Testen" mit geaendertem Host und leerem Passwortfeld haette das
+// entschluesselte Passwort per LOGIN an diesen Host geschickt. Jetzt
+// verlangt die Seite ein neues Passwort, bevor sie ueberhaupt verbindet.
+// Kein Netz im Test: der Abbruch kommt vor jedem Verbindungsversuch.
+require_once $wurzel . '/includes/secret.php';
+putenv('APP_KEY=' . secret_key_erzeugen());
+$pdo->exec("DELETE FROM settings WHERE k LIKE 'mailbox%'");
+$st = $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?)');
+foreach (['mailbox_email' => 'post@example.com', 'mailbox_user' => 'post@example.com', 'mailbox_imap_host' => 'imap.example.com',
+          'mailbox_imap_port' => '993', 'mailbox_smtp_host' => 'smtp.example.com', 'mailbox_smtp_port' => '465',
+          'mailbox_pass_enc' => secret_encrypt('geheim'), 'mailbox_sync_error' => 'x'] as $k => $v) {
+    $st->execute([$k, $v]);
+}
+$start = microtime(true);
+absenden($db_pfad, ['action' => 'test_mailbox', 'mailbox_email' => 'post@example.com', 'mailbox_user' => 'post@example.com',
+    'mailbox_imap_host' => 'fremd.invalid', 'mailbox_imap_port' => '993', 'mailbox_imap_security' => 'ssl',
+    'mailbox_smtp_host' => 'smtp.example.com', 'mailbox_smtp_port' => '465', 'mailbox_pass' => '']);
+behaupte('Postfach: fremder Host ohne neues Passwort verbindet nicht (kein Netzversuch)', microtime(true) - $start < 5);
+absenden($db_pfad, ['action' => 'save_mailbox', 'mailbox_email' => 'post@example.com', 'mailbox_user' => 'post@example.com',
+    'mailbox_imap_host' => 'fremd.invalid', 'mailbox_imap_port' => '993', 'mailbox_imap_security' => 'ssl',
+    'mailbox_smtp_host' => 'smtp.example.com', 'mailbox_smtp_port' => '465', 'mailbox_pass' => '']);
+behaupte('Postfach: fremder Host ohne Passwort wird nicht gespeichert', gespeichert($pdo, 'mailbox_imap_host') === 'imap.example.com');
+
+// --- Postfach entfernen raeumt alle Schluessel weg, auch das Passwort ---
+absenden($db_pfad, ['action' => 'remove_mailbox']);
+behaupte('Postfach entfernen: Passwort geloescht', gespeichert($pdo, 'mailbox_pass_enc') === null);
+behaupte('Postfach entfernen: Fehlerstand geloescht', gespeichert($pdo, 'mailbox_sync_error') === null);
+putenv('APP_KEY');
 
 echo $fehler === 0 ? "\nOK: Einstellungen rendern und speichern.\n" : "\nFEHLGESCHLAGEN: $fehler Problem(e).\n";
 exit($fehler === 0 ? 0 : 1);

@@ -58,6 +58,9 @@ mode works, and how to run one yourself, is in [docs/DEMO.md](docs/DEMO.md).
 - **Wiki** — articles with attachments, selectively shareable with clients
 - **Support tickets** — priorities, internal and client-visible notes,
   and an endpoint that turns an incoming e-mail into a ticket
+- **E-mail** — the panel's own mailbox (IMAP/SMTP): folders, search,
+  compose with templates and contact suggestions, reply, forward,
+  drafts, trash; unread mail on the dashboard
 
 **Money**
 
@@ -713,6 +716,35 @@ Two details worth knowing:
 
 One of the nine used to have an entirely empty `catch` block: a failed
 calendar invitation left no trace at all. It does now.
+
+### Mailbox
+
+Settings → Postfach connects one IMAP/SMTP mailbox to the panel. The
+page `mail` (role `admin` only — there is one shared mailbox, and it
+holds private mail too) works like a regular mail client; the dashboard
+widget "Neue E-Mails" lists unread mail from the inbox.
+
+- **`APP_KEY` in `.env` is required.** The password is stored encrypted
+  with it. The settings tab shows a generated line if it is missing.
+  Changing the key later makes the stored password unreadable — enter it
+  again.
+- **Saving tests the login.** IMAP and SMTP must both accept the
+  credentials, otherwise nothing is stored and the server's message is
+  shown. "Nur Verbindung testen" checks without saving.
+- **System mails switch over.** With a mailbox set up, all mail the panel
+  sends uses it (sender = mailbox address) and is filed in its Sent
+  folder. Remove the mailbox and the `.env` SMTP values apply again.
+- **What is stored.** Folders and headers are mirrored in `mail_folders`
+  and `mail_messages` so lists, widget and counters need no connection.
+  Bodies and attachments are fetched from the server when you open a
+  message. Large mailboxes are mirrored in chunks of 500 headers per run,
+  newest first.
+- **Freshness.** The open dashboard syncs the inbox at most every 90
+  seconds; opening the mail page syncs all folders; the cron syncs too.
+- **Outbound connections.** The server must be allowed to connect to the
+  IMAP port (993) and the SMTP port (465 or 587) of your provider.
+- **Not included:** several mailboxes, per-user mailboxes, creating or
+  renaming folders, threads, filter rules, loading external images.
 
 ### Incoming e-mail becomes a ticket
 

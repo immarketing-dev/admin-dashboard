@@ -577,6 +577,37 @@ if command -v php >/dev/null 2>&1; then
     echo "ZWEITER FAKTOR: $out"
     fail=1
   fi
+  # IMAP-Client gegen den nachgebauten Server (tools/fake_imap_server.php):
+  # die heikle Stelle ist ein IONOS-Postfach ohne SPECIAL-USE und ohne
+  # MOVE - Sonderordner muessen an den deutschen Namen erkannt werden,
+  # und Verschieben muss ueber COPY + EXPUNGE trotzdem gehen.
+  if ! out=$(php tools/test_imap.php 2>&1); then
+    echo "IMAP: $out"
+    fail=1
+  fi
+  # MIME-Dekodierung: Umlaute nach RFC 2047/2231, unbekannte Zeichensaetze,
+  # kaputtes Base64 - lesbarer Text, nie ein Abbruch.
+  if ! out=$(php tools/test_mime.php 2>&1); then
+    echo "MIME: $out"
+    fail=1
+  fi
+  # Postfach: Abgleich, Aktionen, Drossel, Demo und das Entschaerfen von
+  # HTML-Mails - gegen den nachgebauten Server und den SQLite-Spiegel.
+  if ! out=$(php tools/test_mailbox.php 2>&1); then
+    echo "POSTFACH: $out"
+    fail=1
+  fi
+  # mail.php wirklich rendern (Demo-Pfad, ohne Netz): Liste, Lesen,
+  # Schreiben, Antworten, Weiterleiten - und das iframe ohne Skript.
+  if ! out=$(php tools/test_mail_render.php 2>&1); then
+    echo "MAIL-SEITE: $out"
+    fail=1
+  fi
+  # Verschluesselung des Postfach-Passworts und Migration 27.
+  if ! out=$(php tools/test_secret.php 2>&1); then
+    echo "SCHLUESSEL: $out"
+    fail=1
+  fi
   # Die Anfrage-Schnittstelle. Die heikelste Stelle ist das Zurueckweisen:
   # ohne eingerichteten Schluessel muss sie ZU sein, nicht offen.
   if ! out=$(php tools/test_api_leads.php 2>&1); then

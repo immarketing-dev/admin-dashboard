@@ -202,6 +202,8 @@ $reihenfolge = [
     // Dokumente (Schema 25): Vorlagen vor Dokumenten, Dokumente vor
     // Unterzeichnern und Ereignissen - wegen der Fremdschluessel.
     'document_templates', 'documents', 'document_signers', 'document_events',
+    // Mail (Schema 27): Ordner vor Nachrichten.
+    'mail_folders', 'mail_messages',
 ];
 
 // Die Liste oben wird von Hand gepflegt, und das ist die Schwachstelle:

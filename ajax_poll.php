@@ -21,6 +21,7 @@
  */
 require_once 'config.php';
 require_once 'includes/auth.php';
+require_once 'includes/mailbox.php';
 
 ob_start(); // PHP-Notices/Warnings abfangen, damit sie die JSON-Ausgabe nicht kaputtmachen
 
@@ -144,6 +145,24 @@ if (!darf_sehen('tasks.php')) {
 ob_end_clean(); // Stray-Output verwerfen
 
 // ── Ausliefern, wenn sich etwas geaendert hat ──────────────────────
+// ── Mail: gedrosselter Abgleich, dann Zähler und fertiges Widget ────
+// Nur für die Verwaltung - sonst fehlen die Schlüssel ganz, und das
+// Widget, das es für andere Rollen nicht gibt, bleibt unberührt.
+if (darf_sehen('mail.php')) {
+    // Die Sitzungssperre nicht über einen IMAP-Abgleich halten - sonst
+    // wartet jeder andere Seitenaufruf desselben Benutzers mit.
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    try {
+        mailbox_sync_gedrosselt($pdo);
+        $out['mail_count'] = mailbox_ungelesen($pdo, 1)['anzahl'];
+        $out['mail_html']  = mail_widget_html($pdo);
+    } catch (Throwable $e) {
+        error_log('ajax_poll mail: ' . $e->getMessage());
+    }
+}
+
 $json = (string) json_encode($out);
 $etag = '"' . md5($json) . '"';
 
