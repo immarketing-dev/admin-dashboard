@@ -37,6 +37,13 @@ private history.
   folder. Filing failures are logged and never turn a sent mail into a
   failure. Without a mailbox nothing changes.
 
+### Fixed
+- **Importing `install/schema.sql` or the demo dump in phpMyAdmin
+  failed with #1064.** The column `mail_folders.delimiter` started a
+  line, and phpMyAdmin and the mysql client read such a line as their
+  `DELIMITER` command. The column is now `hier_delim`; migration 28
+  renames it where migration 27 already ran.
+
 ### Security
 - **HTML mail is displayed in a sandboxed iframe** without
   `allow-scripts` and without `allow-same-origin`, after server-side

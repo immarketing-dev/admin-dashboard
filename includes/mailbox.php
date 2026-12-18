@@ -134,8 +134,8 @@ function mailbox_ordner_abgleichen(PDO $pdo, ImapClient $c): void
         $vorhanden[$r['name']] = (int) $r['id'];
     }
     $gesehen = [];
-    $ins = $pdo->prepare('INSERT INTO mail_folders (name, display_name, special_use, delimiter, selectable) VALUES (?,?,?,?,?)');
-    $upd = $pdo->prepare('UPDATE mail_folders SET display_name = ?, special_use = ?, delimiter = ?, selectable = ? WHERE id = ?');
+    $ins = $pdo->prepare('INSERT INTO mail_folders (name, display_name, special_use, hier_delim, selectable) VALUES (?,?,?,?,?)');
+    $upd = $pdo->prepare('UPDATE mail_folders SET display_name = ?, special_use = ?, hier_delim = ?, selectable = ? WHERE id = ?');
     foreach ($c->listFolders() as $f) {
         $werte = [mailbox_db_text($f['display'], 255), $f['special'] ?? null, (string) ($f['delimiter'] ?? '.'), !empty($f['selectable']) ? 1 : 0];
         if (isset($vorhanden[$f['name']])) {

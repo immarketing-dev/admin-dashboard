@@ -805,7 +805,7 @@ CREATE TABLE IF NOT EXISTS mail_folders (
   name         VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   display_name VARCHAR(255) NOT NULL DEFAULT '',
   special_use  VARCHAR(20)  DEFAULT NULL,
-  delimiter    VARCHAR(5)   NOT NULL DEFAULT '.',
+  hier_delim   VARCHAR(5)   NOT NULL DEFAULT '.',
   selectable   TINYINT(1)   NOT NULL DEFAULT 1,
   uidvalidity  BIGINT       NOT NULL DEFAULT 0,
   uidnext      BIGINT       NOT NULL DEFAULT 0,
@@ -851,7 +851,7 @@ CREATE TABLE IF NOT EXISTS mail_messages (
 -- TABLE statements against columns/indexes that already exist - each
 -- one an error-log line. This value must match SCHEMA_VERSION in
 -- includes/migrations.php.
-INSERT INTO settings (k, v) VALUES ('schema_version', '27')
+INSERT INTO settings (k, v) VALUES ('schema_version', '28')
   ON DUPLICATE KEY UPDATE v = VALUES(v);
 
 SET foreign_key_checks = 1;

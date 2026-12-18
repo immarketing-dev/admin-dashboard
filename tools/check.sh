@@ -316,6 +316,12 @@ if command -v php >/dev/null 2>&1; then
     echo "MIGRATION26: $out"
     fail=1
   fi
+
+  # Migration 28: Spalte "delimiter" brach den Import in phpMyAdmin.
+  if ! out=$(php tools/test_migration_28.php 2>&1); then
+    echo "MIGRATION28: $out"
+    fail=1
+  fi
   # Wer bekommt Post aus dem Portal - und wer nicht. Ein Fehler darin
   # schickt entweder gar nichts oder an jemanden, der abbestellt hat.
   if ! out=$(php tools/test_portal_notify.php 2>&1); then

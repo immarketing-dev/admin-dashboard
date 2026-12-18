@@ -7,7 +7,7 @@
  * SCHEMA_VERSION erhöhen. Migrationen laufen genau einmal, in Reihenfolge.
  */
 
-const SCHEMA_VERSION = 27;
+const SCHEMA_VERSION = 28;
 
 /**
  * MySQL-Fehlercodes, die "war schon da" bedeuten. Sie sind kein
@@ -969,7 +969,7 @@ function migrations(): array
             . ' name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,'
             . " display_name VARCHAR(255) NOT NULL DEFAULT '',"
             . ' special_use VARCHAR(20) DEFAULT NULL,'
-            . " delimiter VARCHAR(5) NOT NULL DEFAULT '.',"
+            . " hier_delim VARCHAR(5) NOT NULL DEFAULT '.',"
             . ' selectable TINYINT(1) NOT NULL DEFAULT 1,'
             . ' uidvalidity BIGINT NOT NULL DEFAULT 0,'
             . ' uidnext BIGINT NOT NULL DEFAULT 0,'
@@ -1008,6 +1008,20 @@ function migrations(): array
             . ' KEY idx_mm_unseen (folder_id, is_seen, sent_at),'
             . ' CONSTRAINT fk_mm_folder FOREIGN KEY (folder_id) REFERENCES mail_folders(id) ON DELETE CASCADE'
             . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        ],
+
+        // mail_folders.delimiter hieß wie der Client-Befehl DELIMITER.
+        // phpMyAdmin und der mysql-Client lesen eine Zeile, die mit
+        // "delimiter" beginnt, als Trennzeichenwechsel – der Import von
+        // schema.sql und Demo-Dump brach mit #1064 ab. Wer Migration 27
+        // schon hatte, bekommt die Spalte hier umbenannt.
+        28 => [
+            static function (PDO $pdo): void {
+                $alt = $pdo->query("SHOW COLUMNS FROM mail_folders LIKE 'delimiter'");
+                if ($alt !== false && $alt->fetch() !== false) {
+                    $pdo->exec("ALTER TABLE mail_folders CHANGE `delimiter` hier_delim VARCHAR(5) NOT NULL DEFAULT '.'");
+                }
+            },
         ],
     ];
 }
