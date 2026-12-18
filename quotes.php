@@ -336,7 +336,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $mail->SMTPSecure = (SMTP_PORT == 587) ? 'tls' : 'ssl';
             $mail->Port       = SMTP_PORT;
             $mail->CharSet    = 'UTF-8';
-            $mail->setFrom(ADMIN_EMAIL, COMPANY_NAME);
+            $mail->setFrom(mail_absender(ADMIN_EMAIL), COMPANY_NAME);
             $mail->addAddress($to_email);
             $mail->Subject = $subject;
             $mail->isHTML(false);
@@ -344,7 +344,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             if (!empty($q['quote_pdf_path']) && file_exists(__DIR__ . '/' . $q['quote_pdf_path'])) {
                 $mail->addAttachment(__DIR__ . '/' . $q['quote_pdf_path'], 'Angebot_' . $q['quote_number'] . '.pdf');
             }
-            $mail->send();
+            $mail->send(); mailbox_gesendet_ablegen($mail);
 
             if ($q['status'] === 'Entwurf') {
                 $pdo->prepare("UPDATE quotes SET status='Gesendet' WHERE id=?")->execute([$id]);

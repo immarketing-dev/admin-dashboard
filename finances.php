@@ -589,11 +589,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['action'])) {
             $mail = new PHPMailer(true); $mail->isSMTP(); $mail->Host = SMTP_HOST; $mail->SMTPAuth = true;
             $mail->Username = SMTP_USER; $mail->Password = SMTP_PASS;
             $mail->SMTPSecure = (SMTP_PORT==587)?'tls':'ssl'; $mail->Port = SMTP_PORT;
-            $mail->CharSet = 'UTF-8'; $mail->setFrom(ADMIN_EMAIL, COMPANY_NAME); $mail->addAddress($to_email);
+            $mail->CharSet = 'UTF-8'; $mail->setFrom(mail_absender(ADMIN_EMAIL), COMPANY_NAME); $mail->addAddress($to_email);
             $mail->Subject = $subj2; $mail->isHTML(false); $mail->Body = $body2;
             if (!empty($q2['quote_pdf_path']) && file_exists(__DIR__.'/'.$q2['quote_pdf_path']))
                 $mail->addAttachment(__DIR__.'/'.$q2['quote_pdf_path'], 'Angebot_'.$q2['quote_number'].'.pdf');
-            $mail->send();
+            $mail->send(); mailbox_gesendet_ablegen($mail);
             if ($q2['status']==='Entwurf') $pdo->prepare("UPDATE quotes SET status='Gesendet' WHERE id=?")->execute([$id]);
             log_event($pdo, 'QUOTE_EMAIL_SENT', "Angebot {$q2['quote_number']} per E-Mail an $to_email gesendet.");
             mail_protokollieren($pdo, 'quote_send', $to_email, $subj2, true,
@@ -692,7 +692,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['action'])) {
             $mail->SMTPSecure = (SMTP_PORT == 587) ? 'tls' : 'ssl';
             $mail->Port       = SMTP_PORT;
             $mail->CharSet    = 'UTF-8';
-            $mail->setFrom(ADMIN_EMAIL, COMPANY_NAME);
+            $mail->setFrom(mail_absender(ADMIN_EMAIL), COMPANY_NAME);
             $mail->addAddress($to_email);
             $mail->Subject = $subject;
             $mail->isHTML(false);
@@ -701,7 +701,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['action'])) {
             if (file_exists($pdf_path)) {
                 $mail->addAttachment($pdf_path, basename($pdf_path));
             }
-            $mail->send();
+            $mail->send(); mailbox_gesendet_ablegen($mail);
             log_event($pdo, 'INVOICE_EMAIL_SENT', "Rechnung {$rec['title']} per E-Mail an $to_email gesendet.");
             mail_protokollieren($pdo, 'invoice_send', $to_email, $subject, true,
                 null, 'Rechnung ' . ($rec['invoice_number'] ?: $rec['title']));

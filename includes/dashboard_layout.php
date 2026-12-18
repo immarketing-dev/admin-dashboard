@@ -67,6 +67,9 @@ function dashboard_widgets(): array
         'kpi_contacts'    => ['x' => 0, 'y' => 2,  'w' => 2, 'h' => 2, 'min_w' => 2, 'min_h' => 2, 'handle' => 'bar',   'title' => te('Kontakte (Kennzahl)')],
         'leads'           => ['x' => 2, 'y' => 0,  'w' => 5, 'h' => 4, 'min_w' => 3, 'min_h' => 3, 'handle' => 'title', 'title' => te('Neue Website-Anfragen')],
         'tickets'         => ['x' => 7, 'y' => 0,  'w' => 5, 'h' => 4, 'min_w' => 3, 'min_h' => 3, 'handle' => 'title', 'title' => te('Offene Support-Tickets')],
+        // Ganz unten angehängt: bestehende gespeicherte Anordnungen bleiben
+        // unberührt, die neue Kachel rückt darunter ein.
+        'mail'            => ['x' => 0, 'y' => 17, 'w' => 6, 'h' => 4, 'min_w' => 3, 'min_h' => 3, 'handle' => 'title', 'title' => te('Neue E-Mails')],
         // Reihe 2
         'portal_activity' => ['x' => 0, 'y' => 4,  'w' => 8, 'h' => 4, 'min_w' => 4, 'min_h' => 3, 'handle' => 'title', 'title' => te('Portal Aktivitäten')],
         'monitor'         => ['x' => 8, 'y' => 4,  'w' => 4, 'h' => 4, 'min_w' => 3, 'min_h' => 3, 'handle' => 'title', 'title' => te('System-Monitor')],
@@ -293,6 +296,7 @@ function dash_widget_erlaubt(string $id): bool
         'projects'        => 'tasks.php',
         'portal_activity' => 'tasks.php',
         'tickets'         => 'tickets.php',
+        'mail'            => 'mail.php',
     ][$id] ?? null;
     return $seite === null || darf_sehen($seite);
 }

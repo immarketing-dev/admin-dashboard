@@ -130,7 +130,7 @@ function portal_notify_admin(PDO $pdo, array $client, string $was,
         $mail->SMTPSecure = (SMTP_PORT == 587) ? 'tls' : 'ssl';
         $mail->Port       = SMTP_PORT;
         $mail->CharSet    = 'UTF-8';
-        $mail->setFrom(SMTP_USER, setting('company_short', COMPANY_SHORT));
+        $mail->setFrom(mail_absender(SMTP_USER), setting('company_short', COMPANY_SHORT));
         $mail->addAddress(setting('admin_email', ADMIN_EMAIL));
         $mail->isHTML(false);
         $mail->Subject = "Angebot $nummer: $was";
@@ -141,7 +141,7 @@ function portal_notify_admin(PDO $pdo, array $client, string $was,
             . 'Betrag:  ' . number_format((float)$betrag, 2, ',', '.') . " €\n"
             . "Vorgang: $was\n"
             . ($nachricht !== '' ? "\nNachricht:\n$nachricht\n" : '');
-        $mail->send();
+        $mail->send(); mailbox_gesendet_ablegen($mail);
         mail_protokollieren($pdo, 'quote_reaction', setting('admin_email', ADMIN_EMAIL),
             "Angebot $nummer: $was", true, null, 'Angebot ' . $nummer);
     } catch (Throwable $e) {

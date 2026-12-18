@@ -55,7 +55,7 @@ foreach (nach_sqlite(file_get_contents($wurzel . '/install/schema.sql')) as $anw
                   . "\n    " . substr(preg_replace('/\s+/', ' ', $anweisung), 0, 160);
     }
 }
-pruefe('Alle 34 Tabellen angelegt', $angelegt === 34, "es wurden $angelegt angelegt");
+pruefe('Alle 36 Tabellen angelegt', $angelegt === 36, "es wurden $angelegt angelegt");
 
 if ($fehler !== []) {
     echo "FEHLGESCHLAGEN beim Aufbau des Schemas:\n";
@@ -123,6 +123,7 @@ $erwartet_gefuellt = [
     'monitored_urls', 'url_checks', 'logs', 'users', 'mail_log',
     'totp_backup_codes',
     'document_templates', 'documents', 'document_signers', 'document_events',
+    'mail_folders', 'mail_messages',
 ];
 $leer = [];
 foreach ($erwartet_gefuellt as $t) {

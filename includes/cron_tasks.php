@@ -26,6 +26,7 @@ require_once __DIR__ . '/mail_log.php';
 require_once __DIR__ . '/uptime.php';
 require_once __DIR__ . '/trash_retention.php';
 require_once __DIR__ . '/backup.php';
+require_once __DIR__ . '/mailbox.php';
 
 /**
  * Markiert offene Rechnungen nach Fristablauf als überfällig.
@@ -242,6 +243,24 @@ function cron_reset_token(PDO $pdo): array
 }
 
 /**
+ * Gleicht das Postfach ab, auch wenn niemand eingeloggt ist.
+ *
+ * Alle Ordner, nicht nur der Posteingang: der Cron ist der einzige Lauf,
+ * der Zeit hat, große Postfächer stückweise nachzuholen.
+ * Ohne eingerichtetes Postfach kein Fehler - es ist schlicht nicht da.
+ *
+ * @return array{titel: string, ok: bool, meldung: string}
+ */
+function cron_postfach(PDO $pdo): array
+{
+    if (!mailbox_eingerichtet()) {
+        return ['titel' => 'Postfach', 'ok' => true, 'meldung' => 'Nicht eingerichtet.'];
+    }
+    $r = mailbox_sync($pdo, false, MAILBOX_STUECK);
+    return ['titel' => 'Postfach', 'ok' => $r['ok'], 'meldung' => $r['meldung']];
+}
+
+/**
  * Misst die überwachten Adressen und meldet Zustandswechsel.
  *
  * Der Grund, warum das hierher gehört und nicht auf die Startseite: dort
@@ -297,6 +316,7 @@ function cron_ausfuehren(PDO $pdo, array $umgebung): array
         fn() => cron_papierkorb($pdo),
         fn() => cron_reset_token($pdo),
         fn() => cron_uptime($pdo, (string) ($umgebung['admin_email'] ?? ''), $firma),
+        fn() => cron_postfach($pdo),
         // Zuletzt: so haelt der Stand fest, was die Aufgaben davor
         // veraendert haben.
         fn() => cron_sicherung(

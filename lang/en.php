@@ -3009,4 +3009,193 @@ return [
         => "Deleted milestone",
     "Auswählen"
         => "Select",
+    // ── E-Mail (Postfach, Schema 27) ──
+    'Spam'
+        => 'Spam',
+    'Server oder Benutzer wurden geändert - bitte das Passwort erneut eingeben.'
+        => 'Server or user changed - please enter the password again.',
+    'Neue E-Mails'
+        => 'New emails',
+    'Postfach öffnen'
+        => 'Open mailbox',
+    'ungelesene E-Mail(s)!'
+        => 'unread email(s)!',
+    'Anhang nicht gefunden.'
+        => 'Attachment not found.',
+    'Ein Anhang konnte nicht hochgeladen werden.'
+        => 'An attachment could not be uploaded.',
+    'Ein Anhang der Originalmail konnte nicht geladen werden.'
+        => 'An attachment of the original email could not be loaded.',
+    'Die Anhänge sind zusammen zu groß (höchstens 20 MB).'
+        => 'The attachments are too large in total (20 MB at most).',
+    'Diese Nachricht gibt es nicht mehr.'
+        => 'This message no longer exists.',
+    'Nachricht konnte nicht geladen werden:'
+        => 'Message could not be loaded:',
+    'Am %s schrieb %s:'
+        => 'On %s, %s wrote:',
+    'Weitergeleitete Nachricht'
+        => 'Forwarded message',
+    'Von:'
+        => 'From:',
+    'Neue E-Mail'
+        => 'New email',
+    'E-Mail wurde gesendet.'
+        => 'Email sent.',
+    'Entwurf gespeichert.'
+        => 'Draft saved.',
+    'Postfach nicht erreichbar - Anzeige aus dem letzten Abgleich.'
+        => 'Mailbox unreachable - showing the last synchronised state.',
+    'Es ist noch kein Postfach eingerichtet.'
+        => 'No mailbox has been set up yet.',
+    'Postfach einrichten'
+        => 'Set up mailbox',
+    'Ordner'
+        => 'Folders',
+    'Aktualisieren'
+        => 'Refresh',
+    'Suchen (Absender, Betreff)'
+        => 'Search (sender, subject)',
+    'Volltext auf dem Server suchen'
+        => 'Full-text search on the server',
+    'Als gelesen markieren'
+        => 'Mark as read',
+    'Als ungelesen markieren'
+        => 'Mark as unread',
+    'Markieren'
+        => 'Flag',
+    'Als Spam'
+        => 'Mark as spam',
+    'Ausgewählte Mails endgültig löschen?'
+        => 'Permanently delete the selected emails?',
+    'Verschieben nach'
+        => 'Move to',
+    'Verschieben…'
+        => 'Move…',
+    'Papierkorb wirklich leeren? Das lässt sich nicht rückgängig machen.'
+        => 'Really empty the trash? This cannot be undone.',
+    'Papierkorb leeren'
+        => 'Empty trash',
+    'Keine Treffer.'
+        => 'No results.',
+    'Keine Nachrichten in diesem Ordner.'
+        => 'No messages in this folder.',
+    '(unbekannt)'
+        => '(unknown)',
+    '(kein Betreff)'
+        => '(no subject)',
+    'Beantwortet'
+        => 'Answered',
+    'Anhang'
+        => 'Attachment',
+    'Markiert'
+        => 'Flagged',
+    'An'
+        => 'To',
+    'Cc'
+        => 'Cc',
+    'Bcc'
+        => 'Bcc',
+    'Cc/Bcc'
+        => 'Cc/Bcc',
+    'Anhänge der Originalmail'
+        => 'Attachments of the original email',
+    'Anhänge (zusammen höchstens 20 MB)'
+        => 'Attachments (20 MB in total at most)',
+    'Bitte Anhänge erneut auswählen.'
+        => 'Please select the attachments again.',
+    'Entwurf speichern'
+        => 'Save draft',
+    'Verwerfen'
+        => 'Discard',
+    'Allen antworten'
+        => 'Reply all',
+    'Weiterleiten'
+        => 'Forward',
+    'Diese Mail endgültig löschen?'
+        => 'Permanently delete this email?',
+    'An:'
+        => 'To:',
+    'Cc:'
+        => 'Cc:',
+    '%d externe Bilder wurden blockiert (Schutz vor Zählpixeln).'
+        => '%d external images were blocked (protection against tracking pixels).',
+    'Wählen Sie eine Nachricht aus.'
+        => 'Select a message.',
+    'APP_KEY fehlt in der .env - ohne ihn kann das Passwort nicht verschlüsselt gespeichert werden.'
+        => 'APP_KEY is missing from .env - without it the password cannot be stored encrypted.',
+    'IMAP- und SMTP-Server sind Pflicht.'
+        => 'IMAP and SMTP server are required.',
+    'Bitte das Passwort angeben.'
+        => 'Please enter the password.',
+    'Postfach'
+        => 'Mailbox',
+    'Das Postfach für die Seite E-Mail. Systemmails (Rechnungen, Angebote, Erinnerungen, Portal) werden ebenfalls darüber verschickt und im Gesendet-Ordner abgelegt.'
+        => 'The mailbox for the Email page. System emails (invoices, quotes, reminders, portal) are also sent through it and filed in the Sent folder.',
+    'Systemmails laufen derzeit über:'
+        => 'System emails are currently sent via:',
+    'dieses Postfach'
+        => 'this mailbox',
+    'SMTP aus der .env'
+        => 'SMTP from .env',
+    'nirgends - kein Versand möglich'
+        => 'nowhere - sending is not possible',
+    'APP_KEY fehlt.'
+        => 'APP_KEY is missing.',
+    'Das Passwort wird verschlüsselt gespeichert; dafür braucht die .env einen Schlüssel. Diese Zeile in die .env eintragen und die Seite neu laden:'
+        => 'The password is stored encrypted, which requires a key in .env. Add this line to .env and reload the page:',
+    'Das gespeicherte Passwort lässt sich nicht entschlüsseln - wurde APP_KEY geändert? Bitte das Passwort neu eingeben.'
+        => 'The stored password cannot be decrypted - was APP_KEY changed? Please enter the password again.',
+    'Anmeldung erfolgreich'
+        => 'Login successful',
+    'Nicht gespeichert.'
+        => 'Not saved.',
+    'Absendername'
+        => 'Sender name',
+    'Benutzername'
+        => 'Username',
+    'leer = E-Mail-Adresse'
+        => 'empty = email address',
+    'gespeichert - leer lassen = unverändert'
+        => 'saved - leave empty to keep it',
+    'Werte eines Anbieters eintragen'
+        => 'Fill in a provider\'s settings',
+    'Werte eines Anbieters eintragen…'
+        => 'Fill in a provider\'s settings…',
+    'IMAP-Server (Empfang)'
+        => 'IMAP server (incoming)',
+    'Port'
+        => 'Port',
+    'Verschlüsselung'
+        => 'Encryption',
+    'SMTP-Server (Versand)'
+        => 'SMTP server (outgoing)',
+    '465 = SSL, 587 = STARTTLS'
+        => '465 = SSL, 587 = STARTTLS',
+    'Wird unter neue Mails und Antworten von der Seite E-Mail gesetzt, nicht unter Systemmails.'
+        => 'Added below new emails and replies from the Email page, not below system emails.',
+    'Prüfen und speichern'
+        => 'Test and save',
+    'Nur Verbindung testen'
+        => 'Test connection only',
+    'Postfach wirklich entfernen? Systemmails laufen danach wieder über die .env.'
+        => 'Really remove the mailbox? System emails will then be sent via .env again.',
+    'Postfach entfernen'
+        => 'Remove mailbox',
+    'Kein Postfach eingerichtet.'
+        => 'No mailbox set up.',
+    'Jetzt einrichten'
+        => 'Set up now',
+    'Postfach nicht erreichbar'
+        => 'Mailbox unreachable',
+    'Keine ungelesenen E-Mails.'
+        => 'No unread emails.',
+    'Ungelesene E-Mails'
+        => 'Unread emails',
+    'Posteingang'
+        => 'Inbox',
+    'Entwürfe'
+        => 'Drafts',
+    'Archiv'
+        => 'Archive',
 ];

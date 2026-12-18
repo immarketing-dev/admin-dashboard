@@ -1405,6 +1405,85 @@ $anz_mail++;
 
 echo "  $anz_mail Einträge im Mailprotokoll\n";
 
+
+// ── Postfach (Schema 27) ────────────────────────────────────────────
+// Die Demo hat keinen Mailserver. mailbox.php liest dort Ordner, Liste
+// UND Inhalte aus der Datenbank; die Inhalte stehen in den demo_*-
+// Spalten, die im Echtbetrieb leer bleiben.
+foreach ([
+    'mailbox_name'      => 'Musterwerk Digital',
+    'mailbox_email'     => 'hallo@musterwerk.example',
+    'mailbox_signature' => '<p><strong>Musterwerk Digital</strong><br>Lindenallee 27 · 04109 Leipzig<br>hallo@musterwerk.example</p>',
+] as $k => $v) {
+    $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?)')->execute([$k, $v]);
+}
+
+$mf = [];
+foreach ([
+    ['INBOX', 'INBOX', 'inbox'], ['Entw&APw-rfe', 'Entwürfe', 'drafts'], ['Gesendete Objekte', 'Gesendete Objekte', 'sent'],
+    ['Spam', 'Spam', 'junk'], ['Papierkorb', 'Papierkorb', 'trash'], ['Kunden', 'Kunden', null],
+] as [$name, $anzeige, $rolle]) {
+    $mf[$rolle ?? 'kunden'] = ins('mail_folders', [
+        'name' => $name, 'display_name' => $anzeige, 'special_use' => $rolle, 'delimiter' => '/',
+        'selectable' => 1, 'uidvalidity' => 1, 'uidnext' => 100, 'synced_at' => zeit(0, date('H:i')),
+    ]);
+}
+
+$wir = ['Musterwerk Digital', 'hallo@musterwerk.example'];
+$k = fn(string $s) => [$k_daten[$s]['name'], $k_daten[$s]['email']];
+$mails = [
+    // [Ordner, Von, An, Betreff, Tage, Uhr, gelesen, markiert, beantwortet, Text, HTML, Anhänge]
+    ['inbox', $k('weiss'), [$wir], 'Versandkosten im Shop – kurze Rückfrage', 0, '08:12', 0, 1, 0,
+        "Hallo,\n\nbei Bestellungen nach Österreich werden im Warenkorb noch die deutschen Versandkosten angezeigt. Erst im letzten Schritt springt der Betrag um.\n\nKönnen Sie sich das bis Freitag ansehen?\n\nViele Grüße\nSonja Weiß", '', []],
+    ['inbox', $k('brandt'), [$wir], 'Freigabe Startseite – passt so', 0, '07:41', 0, 0, 0,
+        "Guten Morgen,\n\nwir haben uns die neue Startseite im Portal angesehen und geben sie so frei. Das Foto im Kopfbereich tauschen wir nächste Woche noch aus.\n\nBeste Grüße\nMarco Brandt", '', []],
+    ['inbox', $k('hofmann'), [$wir], 'Unterlagen für das Quartal', -1, '16:05', 0, 0, 0,
+        "Hallo,\n\nanbei wie besprochen die Übersicht der offenen Punkte. Die Rechnungen bitte wieder gesammelt zum Quartalsende.\n\nFreundliche Grüße\nLena Hofmann",
+        '', [['name' => 'Offene-Punkte-Q4.txt', 'size' => 412, 'type' => 'text/plain',
+              'content' => "Offene Punkte Q4\n- Impressum aktualisieren\n- Kontaktformular: Spamschutz\n- Neue Teamfotos einbinden\n"]]],
+    ['inbox', ['Hosting Musterhost', 'noreply@musterhost.example'], [$wir], 'Ihr Paket wurde verlängert', -2, '03:10', 1, 0, 0,
+        '', '<table width="100%" style="background:#f4f6f8;padding:24px"><tr><td><table width="520" align="center" style="background:#ffffff;border-radius:8px;padding:24px;font-family:Arial"><tr><td><h2 style="color:#1a4d8f;margin-top:0">Vielen Dank!</h2><p>Ihr Hosting-Paket <strong>Business M</strong> wurde um zwölf Monate verlängert.</p><p style="color:#888;font-size:12px">Diese Nachricht wurde automatisch erstellt.</p><img src="https://tracker.musterhost.example/p.gif" width="1" height="1" alt=""></td></tr></table></td></tr></table>', []],
+    ['inbox', $k('krueger'), [$wir], 'Re: Angebot Relaunch', -3, '11:20', 1, 0, 1,
+        "Danke für das Angebot! Wir melden uns nach der Abstimmung im Team Anfang nächster Woche.\n\nTobias", '', []],
+    ['inbox', ['Newsletter Webwerkstatt', 'news@webwerkstatt.example'], [$wir], 'Fünf Tipps für schnellere Websites', -5, '10:00', 1, 0, 0,
+        '', '<h1 style="font-family:Georgia">Fünf Tipps für schnellere Websites</h1><ol><li>Bilder in modernen Formaten ausliefern</li><li>Schriften lokal einbinden</li><li>Unnötige Skripte entfernen</li><li>Zwischenspeicher nutzen</li><li>Messen, nicht raten</li></ol><p><a href="https://webwerkstatt.example/tipps">Weiterlesen</a></p>', []],
+    ['sent', $wir, [$k('weiss')], 'Re: Produktfotos', -1, '14:30', 1, 0, 0,
+        "Hallo Frau Weiß,\n\ndie Fotos sind angekommen und bereits im Shop eingebunden.\n\nViele Grüße\nMusterwerk Digital", '', []],
+    ['sent', $wir, [$k('hofmann')], 'Rechnung RE-' . date('Y') . '-014', -6, '09:05', 1, 0, 0,
+        "Sehr geehrte Frau Hofmann,\n\nim Anhang erhalten Sie die Rechnung für den vergangenen Monat.\n\nMit freundlichen Grüßen\nMusterwerk Digital", '', []],
+    ['drafts', $wir, [$k('brandt')], 'Wartungsvertrag – Vorschlag', -1, '18:44', 1, 0, 0,
+        "Hallo Herr Brandt,\n\nwie besprochen hier unser Vorschlag für die monatliche Wartung:\n\n", '', []],
+    ['junk', ['Gewinnspiel', 'win@gluecks-los.example'], [$wir], 'Sie haben gewonnen!!!', -2, '02:13', 0, 0, 0,
+        '', '<p style="font-size:22px;color:red">Herzlichen Glückwunsch!</p><p>Klicken Sie <a href="https://gluecks-los.example/x">hier</a>, um Ihren Preis abzuholen.</p><script>alert(1)</script>', []],
+    ['trash', ['Alter Lieferant', 'info@alt-lieferant.example'], [$wir], 'Preisliste 2024', -20, '12:00', 1, 0, 0,
+        "Anbei unsere Preisliste.", '', []],
+    ['kunden', $k('weiss'), [$wir], 'Logo-Dateien', -40, '09:15', 1, 1, 1,
+        "Hier die Logo-Dateien in allen Varianten.\n\nSonja Weiß", '', []],
+];
+
+$uid = 1;
+foreach ($mails as [$ordner, $von, $an, $betreff, $tage, $uhr, $gelesen, $markiert, $beantwortet, $text, $html, $anh]) {
+    ins('mail_messages', [
+        'folder_id' => $mf[$ordner], 'uid' => $uid++, 'uidvalidity' => 1,
+        'message_id' => 'demo-' . $uid . '@musterwerk.example',
+        'from_name' => $von[0], 'from_email' => $von[1],
+        'to_list' => json_encode(array_map(fn($a) => [$a[0], $a[1]], $an), JSON_UNESCAPED_UNICODE),
+        'cc_list' => '[]', 'reply_to' => '[]',
+        'subject' => $betreff, 'sent_at' => zeit($tage, $uhr),
+        'size' => strlen($text . $html) + 800,
+        'is_seen' => $gelesen, 'is_flagged' => $markiert, 'is_answered' => $beantwortet,
+        'is_draft' => $ordner === 'drafts' ? 1 : 0, 'has_attachments' => $anh ? 1 : 0,
+        'demo_body_text' => $text, 'demo_body_html' => $html,
+        'demo_attachments' => json_encode($anh, JSON_UNESCAPED_UNICODE),
+    ]);
+}
+foreach ($mf as $rolle => $id) {
+    $n = (int) $pdo->query('SELECT COUNT(*) FROM mail_messages WHERE folder_id = ' . (int) $id)->fetchColumn();
+    $u = (int) $pdo->query('SELECT COUNT(*) FROM mail_messages WHERE is_seen = 0 AND folder_id = ' . (int) $id)->fetchColumn();
+    $pdo->prepare('UPDATE mail_folders SET total = ?, unseen = ? WHERE id = ?')->execute([$n, $u, $id]);
+}
+echo '  ' . count($mails) . " Mails im Beispielpostfach\n";
+
 // ── Abschluss ───────────────────────────────────────────────────────
 $dauer = round(microtime(true) - $start, 1);
 echo "\nFertig in {$dauer}s.\n\n";

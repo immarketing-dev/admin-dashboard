@@ -5,6 +5,8 @@ require_once 'includes/auth.php';
 require_once 'includes/mail_templates.php';
 require_once 'includes/backup.php';
 require_once 'includes/portal_upload.php';
+require_once 'includes/mail_konto.php';
+require_once 'includes/html_sanitize.php';
 
 // ==========================================
 // SAVE ACTIONS
@@ -451,6 +453,108 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         log_event($pdo, 'SETTINGS_SYSTEM', 'Systemeinstellungen gespeichert.');
         header("Location: settings?tab=system&saved=1"); exit();
     }
+
+    // ── Postfach: prüfen, speichern, entfernen ──────────────────────
+    // Gespeichert wird nur, was sich anmelden kann. Seit das Postfach
+    // auch Rechnungen und Passwort-Resets verschickt, würde ein
+    // Tippfehler sonst still den ganzen Versand lahmlegen.
+    if (in_array($_POST['action'], ['save_mailbox', 'test_mailbox'], true)) {
+        demo_guard();
+        $nur_testen = $_POST['action'] === 'test_mailbox';
+        $alt = mailbox_konto();
+
+        $sicherheit = $_POST['mailbox_imap_security'] ?? 'ssl';
+        if (!in_array($sicherheit, MAILBOX_IMAP_SICHERHEIT, true)) $sicherheit = 'ssl';
+        $eingabe = [
+            'name'          => trim((string) ($_POST['mailbox_name'] ?? '')),
+            'email'         => trim((string) ($_POST['mailbox_email'] ?? '')),
+            'user'          => trim((string) ($_POST['mailbox_user'] ?? '')),
+            'imap_host'     => trim((string) ($_POST['mailbox_imap_host'] ?? '')),
+            'imap_port'     => max(1, min(65535, (int) ($_POST['mailbox_imap_port'] ?? 993))),
+            'imap_security' => $sicherheit,
+            'smtp_host'     => trim((string) ($_POST['mailbox_smtp_host'] ?? '')),
+            'smtp_port'     => max(1, min(65535, (int) ($_POST['mailbox_smtp_port'] ?? 465))),
+            'signature'     => html_bereinigen((string) ($_POST['mailbox_signature'] ?? '')),
+        ];
+        // Leeres Passwortfeld heißt "unverändert" - das Feld wird aus
+        // gutem Grund nie vorbefüllt.
+        $pw = (string) ($_POST['mailbox_pass'] ?? '');
+        if ($eingabe['user'] === '') $eingabe['user'] = $eingabe['email'];
+        // Das gespeicherte Passwort geht nur an den Server, für den es
+        // gespeichert wurde. Sonst ließe es sich mit "Testen" an einen
+        // beliebigen fremden Host schicken - die Verschlüsselung in der
+        // Datenbank wäre dann wertlos.
+        $gleicher_server = $alt !== null
+            && $alt['imap_host'] === $eingabe['imap_host'] && (int) $alt['imap_port'] === $eingabe['imap_port']
+            && $alt['smtp_host'] === $eingabe['smtp_host'] && (int) $alt['smtp_port'] === $eingabe['smtp_port']
+            && $alt['user'] === $eingabe['user'];
+        $eingabe['pass'] = $pw !== '' ? $pw : ($gleicher_server ? $alt['pass'] : '');
+
+        $fehler = '';
+        if (!secret_key_vorhanden()) {
+            $fehler = te('APP_KEY fehlt in der .env - ohne ihn kann das Passwort nicht verschlüsselt gespeichert werden.');
+        } elseif (!filter_var($eingabe['email'], FILTER_VALIDATE_EMAIL)) {
+            $fehler = te('Bitte eine gültige E-Mail-Adresse angeben.');
+        } elseif ($eingabe['imap_host'] === '' || $eingabe['smtp_host'] === '') {
+            $fehler = te('IMAP- und SMTP-Server sind Pflicht.');
+        } elseif ($eingabe['pass'] === '') {
+            $fehler = ($alt !== null && $pw === '')
+                ? te('Server oder Benutzer wurden geändert - bitte das Passwort erneut eingeben.')
+                : te('Bitte das Passwort angeben.');
+        }
+
+        $pruefung = null;
+        if ($fehler === '') {
+            $pruefung = mailbox_konto_pruefen($eingabe);
+        }
+
+        $_SESSION['mailbox_meldung'] = [
+            'fehler' => $fehler,
+            'imap'   => $pruefung['imap'] ?? null,
+            'smtp'   => $pruefung['smtp'] ?? null,
+            'getestet' => $pruefung !== null,
+            // Bei Misserfolg die Eingaben zurück ins Formular - ohne Passwort.
+            'eingabe' => array_diff_key($eingabe, ['pass' => 1]),
+        ];
+
+        if (!$nur_testen && $pruefung !== null && $pruefung['ok']) {
+            $st = $pdo->prepare("INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=?");
+            $werte = [
+                'mailbox_name' => $eingabe['name'], 'mailbox_email' => $eingabe['email'],
+                'mailbox_user' => $eingabe['user'], 'mailbox_pass_enc' => secret_encrypt($eingabe['pass']),
+                'mailbox_imap_host' => $eingabe['imap_host'], 'mailbox_imap_port' => (string) $eingabe['imap_port'],
+                'mailbox_imap_security' => $eingabe['imap_security'],
+                'mailbox_smtp_host' => $eingabe['smtp_host'], 'mailbox_smtp_port' => (string) $eingabe['smtp_port'],
+                'mailbox_signature' => $eingabe['signature'],
+            ];
+            foreach ($werte as $k => $v) $st->execute([$k, $v, $v]);
+
+            // Anderes Postfach: der Spiegel gehört zum alten und wäre falsch.
+            if ($alt === null || $alt['imap_host'] !== $eingabe['imap_host'] || $alt['user'] !== $eingabe['user']) {
+                mailbox_spiegel_leeren($pdo);
+            }
+            log_event($pdo, 'SETTINGS_MAILBOX', 'Postfach ' . $eingabe['email'] . ' gespeichert.');
+            unset($_SESSION['mailbox_meldung']['eingabe']);
+            header("Location: settings?tab=mailbox&saved=1"); exit();
+        }
+        header("Location: settings?tab=mailbox"); exit();
+    }
+
+    if ($_POST['action'] === 'remove_mailbox') {
+        demo_guard();
+        // Ausdrückliche Liste statt LIKE 'mailbox\_%': der Backslash hängt
+        // am sql_mode (NO_BACKSLASH_ESCAPES), und ein Treffer daneben ließe
+        // das Passwort stehen.
+        $st = $pdo->prepare('DELETE FROM settings WHERE k = ?');
+        foreach (['mailbox_name', 'mailbox_email', 'mailbox_user', 'mailbox_pass_enc', 'mailbox_imap_host',
+                  'mailbox_imap_port', 'mailbox_imap_security', 'mailbox_smtp_host', 'mailbox_smtp_port',
+                  'mailbox_signature'] as $k) {
+            $st->execute([$k]);
+        }
+        mailbox_spiegel_leeren($pdo);
+        log_event($pdo, 'SETTINGS_MAILBOX', 'Postfach entfernt.');
+        header("Location: settings?tab=mailbox&saved=1"); exit();
+    }
 }
 
 $active_tab = $_GET['tab'] ?? 'design';
@@ -568,6 +672,11 @@ require 'includes/layout_start.php';
       <li class="nav-item">
         <a class="nav-link <?= $active_tab==='mail' ? 'active' : '' ?>" href="?tab=mail">
           <i class="bi bi-envelope-paper me-1"></i> <?= te('E-Mail-Vorlagen') ?>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link <?= $active_tab==='mailbox' ? 'active' : '' ?>" href="?tab=mailbox">
+          <i class="bi bi-inbox me-1"></i> <?= te('Postfach') ?>
         </a>
       </li>
       <?php /* Der Reiter nur fuer die Verwaltung: der Riegel in
@@ -1100,6 +1209,156 @@ require 'includes/layout_start.php';
         </div>
       </div>
     </div>
+
+    <?php elseif($active_tab === 'mailbox'): ?>
+    <?php
+      $mb_konto   = mailbox_konto();
+      $mb_meldung = $_SESSION['mailbox_meldung'] ?? null;
+      unset($_SESSION['mailbox_meldung']);
+      // Formularwerte: nach einem gescheiterten Versuch die Eingaben,
+      // sonst das gespeicherte Konto, sonst leer.
+      $mb = $mb_meldung['eingabe'] ?? $mb_konto ?? [];
+      $mb_v = fn(string $k, $std = '') => htmlspecialchars((string) ($mb[$k] ?? $std), ENT_QUOTES, 'UTF-8');
+      $mb_quelle = mail_smtp_werte()['quelle'];
+      $mb_pass_gespeichert = setting('mailbox_pass_enc', '') !== '';
+    ?>
+    <div class="settings-card" style="border-radius:0 10px 10px 10px;">
+      <div class="settings-section-title"><i class="bi bi-inbox me-2"></i><?= te('Postfach') ?></div>
+      <p class="text-muted small mb-3">
+        <?= te('Das Postfach für die Seite E-Mail. Systemmails (Rechnungen, Angebote, Erinnerungen, Portal) werden ebenfalls darüber verschickt und im Gesendet-Ordner abgelegt.') ?>
+      </p>
+
+      <div class="small mb-3">
+        <i class="bi bi-send me-1"></i><?= te('Systemmails laufen derzeit über:') ?>
+        <?php if ($mb_quelle === 'mailbox'): ?>
+          <span class="badge text-bg-success"><?= te('dieses Postfach') ?></span>
+        <?php elseif ($mb_quelle === 'env'): ?>
+          <span class="badge text-bg-secondary"><?= te('SMTP aus der .env') ?></span>
+        <?php else: ?>
+          <span class="badge text-bg-danger"><?= te('nirgends - kein Versand möglich') ?></span>
+        <?php endif; ?>
+      </div>
+
+      <?php if (!secret_key_vorhanden()): ?>
+      <div class="alert alert-warning small">
+        <strong><?= te('APP_KEY fehlt.') ?></strong>
+        <?= te('Das Passwort wird verschlüsselt gespeichert; dafür braucht die .env einen Schlüssel. Diese Zeile in die .env eintragen und die Seite neu laden:') ?>
+        <code class="d-block mt-2 user-select-all">APP_KEY=<?= htmlspecialchars(secret_key_erzeugen()) ?></code>
+      </div>
+      <?php elseif ($mb_konto === null && $mb_pass_gespeichert): ?>
+      <div class="alert alert-warning small"><?= te('Das gespeicherte Passwort lässt sich nicht entschlüsseln - wurde APP_KEY geändert? Bitte das Passwort neu eingeben.') ?></div>
+      <?php endif; ?>
+
+      <?php if ($mb_meldung): ?>
+        <?php if ($mb_meldung['fehler'] !== ''): ?>
+          <div class="alert alert-danger small"><?= htmlspecialchars($mb_meldung['fehler']) ?></div>
+        <?php elseif ($mb_meldung['getestet']): ?>
+          <div class="alert <?= ($mb_meldung['imap'] === '' && $mb_meldung['smtp'] === '') ? 'alert-success' : 'alert-danger' ?> small mb-3">
+            <div><strong>IMAP:</strong> <?= $mb_meldung['imap'] === '' ? te('Anmeldung erfolgreich') : htmlspecialchars($mb_meldung['imap']) ?></div>
+            <div><strong>SMTP:</strong> <?= $mb_meldung['smtp'] === '' ? te('Anmeldung erfolgreich') : htmlspecialchars($mb_meldung['smtp']) ?></div>
+            <?php if ($mb_meldung['imap'] !== '' || $mb_meldung['smtp'] !== ''): ?>
+              <div class="mt-1"><?= te('Nicht gespeichert.') ?></div>
+            <?php endif; ?>
+          </div>
+        <?php endif; ?>
+      <?php endif; ?>
+
+      <form method="POST" class="row g-3" id="mailboxForm">
+        <?= csrf_field() ?>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="mbName"><?= te('Absendername') ?></label>
+          <input type="text" class="form-control" id="mbName" name="mailbox_name" value="<?= $mb_v('name') ?>" maxlength="100">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="mbEmail"><?= te('E-Mail-Adresse') ?></label>
+          <input type="email" class="form-control" id="mbEmail" name="mailbox_email" value="<?= $mb_v('email') ?>" required>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="mbUser"><?= te('Benutzername') ?></label>
+          <input type="text" class="form-control" id="mbUser" name="mailbox_user" value="<?= $mb_v('user') ?>" placeholder="<?= te('leer = E-Mail-Adresse') ?>" autocomplete="username">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="mbPass"><?= te('Passwort') ?></label>
+          <input type="password" class="form-control" id="mbPass" name="mailbox_pass" value="" autocomplete="new-password"
+                 placeholder="<?= $mb_pass_gespeichert ? te('gespeichert - leer lassen = unverändert') : '' ?>">
+        </div>
+
+        <div class="col-12 d-flex align-items-center gap-2 mt-4">
+          <span class="section-label mb-0"><?= te('Server') ?></span>
+          <select class="form-select form-select-sm w-auto ms-auto" id="mbAnbieter" aria-label="<?= te('Werte eines Anbieters eintragen') ?>">
+            <option value=""><?= te('Werte eines Anbieters eintragen…') ?></option>
+            <?php foreach (array_keys(MAILBOX_ANBIETER) as $_anb): ?>
+              <option value="<?= htmlspecialchars($_anb) ?>"><?= htmlspecialchars($_anb) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="mbImapHost"><?= te('IMAP-Server (Empfang)') ?></label>
+          <input type="text" class="form-control" id="mbImapHost" name="mailbox_imap_host" value="<?= $mb_v('imap_host') ?>">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="mbImapPort"><?= te('Port') ?></label>
+          <input type="number" class="form-control" id="mbImapPort" name="mailbox_imap_port" value="<?= $mb_v('imap_port', 993) ?>" min="1" max="65535">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="mbImapSec"><?= te('Verschlüsselung') ?></label>
+          <select class="form-select" id="mbImapSec" name="mailbox_imap_security">
+            <option value="ssl" <?= ($mb['imap_security'] ?? 'ssl') === 'ssl' ? 'selected' : '' ?>>SSL/TLS</option>
+            <option value="starttls" <?= ($mb['imap_security'] ?? '') === 'starttls' ? 'selected' : '' ?>>STARTTLS</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="mbSmtpHost"><?= te('SMTP-Server (Versand)') ?></label>
+          <input type="text" class="form-control" id="mbSmtpHost" name="mailbox_smtp_host" value="<?= $mb_v('smtp_host') ?>">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="mbSmtpPort"><?= te('Port') ?></label>
+          <input type="number" class="form-control" id="mbSmtpPort" name="mailbox_smtp_port" value="<?= $mb_v('smtp_port', 465) ?>" min="1" max="65535">
+          <div class="form-text"><?= te('465 = SSL, 587 = STARTTLS') ?></div>
+        </div>
+
+        <div class="col-12 mt-4">
+          <label class="form-label fw-semibold" for="mbSignature"><?= te('Signatur') ?></label>
+          <textarea class="form-control" id="mbSignature" name="mailbox_signature" rows="5"><?= htmlspecialchars((string) ($mb['signature'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
+          <div class="form-text"><?= te('Wird unter neue Mails und Antworten von der Seite E-Mail gesetzt, nicht unter Systemmails.') ?></div>
+        </div>
+
+        <div class="col-12 d-flex flex-wrap gap-2 mt-3">
+          <button type="submit" name="action" value="save_mailbox" class="btn btn-primary"><i class="bi bi-check2 me-1"></i><?= te('Prüfen und speichern') ?></button>
+          <button type="submit" name="action" value="test_mailbox" class="btn btn-outline-secondary"><i class="bi bi-plug me-1"></i><?= te('Nur Verbindung testen') ?></button>
+        </div>
+      </form>
+
+      <?php if ($mb_konto !== null || $mb_pass_gespeichert): ?>
+      <hr class="my-4">
+      <form method="POST" onsubmit="return confirm(<?= htmlspecialchars(json_encode(te('Postfach wirklich entfernen? Systemmails laufen danach wieder über die .env.'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES) ?>);">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="remove_mailbox">
+        <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash3 me-1"></i><?= te('Postfach entfernen') ?></button>
+      </form>
+      <?php endif; ?>
+    </div>
+    <script src="<?= asset('assets/vendor/ckeditor/ckeditor.js') ?>"></script>
+    <script>
+      (function () {
+        const anbieter = <?= json_encode(MAILBOX_ANBIETER, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        document.getElementById('mbAnbieter').addEventListener('change', function () {
+          const w = anbieter[this.value];
+          if (!w) return;
+          document.getElementById('mbImapHost').value = w.imap_host;
+          document.getElementById('mbImapPort').value = w.imap_port;
+          document.getElementById('mbImapSec').value  = w.imap_security;
+          document.getElementById('mbSmtpHost').value = w.smtp_host;
+          document.getElementById('mbSmtpPort').value = w.smtp_port;
+          this.value = '';
+        });
+        if (window.ClassicEditor) {
+          ClassicEditor.create(document.getElementById('mbSignature'), {
+            toolbar: ['bold', 'italic', 'link', '|', 'bulletedList', 'numberedList', '|', 'undo', 'redo']
+          }).catch(function () {});
+        }
+      })();
+    </script>
 
     <?php elseif($active_tab === 'users'): ?>
     <div class="settings-card" style="border-radius:0 10px 10px 10px;">

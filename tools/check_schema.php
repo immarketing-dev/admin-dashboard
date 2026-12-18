@@ -237,6 +237,7 @@ $known = [
     // ueberwacht.
     'task_contacts', 'project_comments', 'task_users', 'task_links',
     'password_resets', 'mail_log', 'url_checks', 'totp_backup_codes',
+    'mail_folders', 'mail_messages',
 ];
 
 $check1_fail = 0;

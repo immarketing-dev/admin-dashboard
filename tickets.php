@@ -145,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $mail->SMTPSecure = (SMTP_PORT == 587) ? 'tls' : 'ssl';
                 $mail->Port       = SMTP_PORT;
                 $mail->CharSet    = 'UTF-8';
-                $mail->setFrom(SMTP_USER, $company);
+                $mail->setFrom(mail_absender(SMTP_USER), $company);
                 $mail->addAddress($to, $contact_name);
                 // Die Kennung macht aus einer Antwort eine Notiz am
                 // selben Ticket statt eines neuen Vorgangs. Die meisten
@@ -154,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $mail->isHTML(true);
                 $mail->Body     = $_m['html'];
                 $mail->AltBody  = "Hallo $first,\n\nSie haben eine neue Antwort auf Ihre Support-Anfrage erhalten.\n\nBetreff: $ticket_subject\n\nAntwort:\n$body\n\nZum Portal: $portal_url\n\n-- $company";
-                $mail->send();
+                $mail->send(); mailbox_gesendet_ablegen($mail);
                 mail_protokollieren($pdo, 'ticket_reply', $to, $_m['subject'], true,
                     null, 'Ticket #' . $id);
                 // Interner Log-Eintrag (nur für Admin sichtbar)

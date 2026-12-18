@@ -43,6 +43,19 @@ $_sb_open_inv = (int)$pdo->query("SELECT COUNT(*) FROM finances WHERE deleted_at
       </a>
     </li>
     <li class="nav-item"><a class="nav-link <?= ($current_page == 'calendar.php') ? 'active' : '' ?>" href="calendar"><i class="bi bi-calendar3"></i> <span class="nav-text"><?= te('Kalender') ?></span></a></li>
+    <?php if($darf('mail.php')): ?><li class="nav-item">
+      <a class="nav-link <?= ($current_page == 'mail.php') ? 'active' : '' ?>" href="mail">
+        <i class="bi bi-envelope"></i> <span class="nav-text"><?= te('E-Mail') ?></span>
+        <?php
+          // Ungelesene im Posteingang, aus dem Spiegel - keine Verbindung
+          // zum Mailserver beim Seitenaufruf. In try/catch, damit eine
+          // noch nicht migrierte Datenbank die Seitenleiste nicht kippt.
+          $_sb_mail = 0;
+          try { $_sb_mail = (int) $pdo->query("SELECT COALESCE(SUM(unseen),0) FROM mail_folders WHERE special_use = 'inbox'")->fetchColumn(); } catch (PDOException $e) { $_sb_mail = 0; }
+        ?>
+        <span class="sidebar-badge<?= $_sb_mail > 0 ? '' : ' d-none' ?>" id="sbMailBadge" title="<?= te('Ungelesene E-Mails') ?>"><?= $_sb_mail ?></span>
+      </a>
+    </li><?php endif; ?>
 
     <li class="nav-group"><?= te('Arbeit') ?></li>
     <?php if($darf('tasks.php')): ?><li class="nav-item"><a class="nav-link <?= ($current_page == 'tasks.php') ? 'active' : '' ?>" href="tasks"><i class="bi bi-check2-square"></i> <span class="nav-text"><?= te('Projekte & Aufgaben') ?></span></a></li><?php endif; ?>

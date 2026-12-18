@@ -97,6 +97,8 @@ function seitenrechte_vorgabe(): array
         'settings.php'   => ['admin'],
         'systemlogs.php' => ['admin'],
         'trash.php'      => ['admin'],
+        // Ein gemeinsames Postfach, darin auch Privates: nur Verwaltung.
+        'mail.php'       => ['admin'],
     ];
 }
 

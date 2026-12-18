@@ -796,13 +796,62 @@ CREATE TABLE IF NOT EXISTS document_events (
   CONSTRAINT fk_de_document FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Mail (Schema 27): Spiegel des IMAP-Postfachs. Nur Ordner und
+-- Kopfzeilen; die Inhalte bleiben auf dem Server und werden beim
+-- Oeffnen geholt. demo_* fuellt ausschliesslich der Demo-Seed - die
+-- Demo hat keinen Mailserver.
+CREATE TABLE IF NOT EXISTS mail_folders (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  name         VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  display_name VARCHAR(255) NOT NULL DEFAULT '',
+  special_use  VARCHAR(20)  DEFAULT NULL,
+  delimiter    VARCHAR(5)   NOT NULL DEFAULT '.',
+  selectable   TINYINT(1)   NOT NULL DEFAULT 1,
+  uidvalidity  BIGINT       NOT NULL DEFAULT 0,
+  uidnext      BIGINT       NOT NULL DEFAULT 0,
+  total        INT          NOT NULL DEFAULT 0,
+  unseen       INT          NOT NULL DEFAULT 0,
+  synced_at    DATETIME     DEFAULT NULL,
+  UNIQUE KEY uq_mf_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS mail_messages (
+  id              INT AUTO_INCREMENT PRIMARY KEY,
+  folder_id       INT          NOT NULL,
+  uid             BIGINT       NOT NULL,
+  uidvalidity     BIGINT       NOT NULL,
+  message_id      VARCHAR(255) NOT NULL DEFAULT '',
+  in_reply_to     VARCHAR(255) NOT NULL DEFAULT '',
+  refs            TEXT,
+  from_name       VARCHAR(255) NOT NULL DEFAULT '',
+  from_email      VARCHAR(255) NOT NULL DEFAULT '',
+  to_list         TEXT,
+  cc_list         TEXT,
+  reply_to        TEXT,
+  subject         VARCHAR(500) NOT NULL DEFAULT '',
+  sent_at         DATETIME     DEFAULT NULL,
+  size            INT          NOT NULL DEFAULT 0,
+  is_seen         TINYINT(1)   NOT NULL DEFAULT 0,
+  is_flagged      TINYINT(1)   NOT NULL DEFAULT 0,
+  is_answered     TINYINT(1)   NOT NULL DEFAULT 0,
+  is_draft        TINYINT(1)   NOT NULL DEFAULT 0,
+  has_attachments TINYINT(1)   NOT NULL DEFAULT 0,
+  demo_body_html  MEDIUMTEXT,
+  demo_body_text  MEDIUMTEXT,
+  demo_attachments TEXT,
+  UNIQUE KEY uq_mm_uid (folder_id, uidvalidity, uid),
+  KEY idx_mm_list (folder_id, sent_at),
+  KEY idx_mm_unseen (folder_id, is_seen, sent_at),
+  CONSTRAINT fk_mm_folder FOREIGN KEY (folder_id) REFERENCES mail_folders(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- A fresh installation is by definition already at the current schema
 -- version. Without this row, run_migrations() would try to migrate
 -- from version 0 onward on the very first page load and run ALTER
 -- TABLE statements against columns/indexes that already exist - each
 -- one an error-log line. This value must match SCHEMA_VERSION in
 -- includes/migrations.php.
-INSERT INTO settings (k, v) VALUES ('schema_version', '26')
+INSERT INTO settings (k, v) VALUES ('schema_version', '27')
   ON DUPLICATE KEY UPDATE v = VALUES(v);
 
 SET foreign_key_checks = 1;

@@ -7,7 +7,7 @@
  * SCHEMA_VERSION erhöhen. Migrationen laufen genau einmal, in Reihenfolge.
  */
 
-const SCHEMA_VERSION = 26;
+const SCHEMA_VERSION = 27;
 
 /**
  * MySQL-Fehlercodes, die "war schon da" bedeuten. Sie sind kein
@@ -957,6 +957,57 @@ function migrations(): array
         // das Ticket bleibt in tickets.php mit allen Notizen erhalten.
         26 => [
             'ALTER TABLE support_tickets ADD COLUMN portal_hidden_at DATETIME DEFAULT NULL',
+        ],
+
+        // Mail im Panel: Spiegel von Ordnern und Kopfzeilen des einen
+        // Postfachs. Inhalte bleiben auf dem IMAP-Server.
+        27 => [
+            'CREATE TABLE IF NOT EXISTS mail_folders ('
+            . ' id INT AUTO_INCREMENT PRIMARY KEY,'
+            // utf8mb4_bin: IMAP-Ordnernamen sind case-sensitiv. Unter der
+            // Tabellen-Collation fielen 'Archiv' und 'archiv' zusammen.
+            . ' name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,'
+            . " display_name VARCHAR(255) NOT NULL DEFAULT '',"
+            . ' special_use VARCHAR(20) DEFAULT NULL,'
+            . " delimiter VARCHAR(5) NOT NULL DEFAULT '.',"
+            . ' selectable TINYINT(1) NOT NULL DEFAULT 1,'
+            . ' uidvalidity BIGINT NOT NULL DEFAULT 0,'
+            . ' uidnext BIGINT NOT NULL DEFAULT 0,'
+            . ' total INT NOT NULL DEFAULT 0,'
+            . ' unseen INT NOT NULL DEFAULT 0,'
+            . ' synced_at DATETIME DEFAULT NULL,'
+            . ' UNIQUE KEY uq_mf_name (name)'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+            'CREATE TABLE IF NOT EXISTS mail_messages ('
+            . ' id INT AUTO_INCREMENT PRIMARY KEY,'
+            . ' folder_id INT NOT NULL,'
+            . ' uid BIGINT NOT NULL,'
+            . ' uidvalidity BIGINT NOT NULL,'
+            . " message_id VARCHAR(255) NOT NULL DEFAULT '',"
+            . " in_reply_to VARCHAR(255) NOT NULL DEFAULT '',"
+            . ' refs TEXT,'
+            . " from_name VARCHAR(255) NOT NULL DEFAULT '',"
+            . " from_email VARCHAR(255) NOT NULL DEFAULT '',"
+            . ' to_list TEXT,'
+            . ' cc_list TEXT,'
+            . ' reply_to TEXT,'
+            . " subject VARCHAR(500) NOT NULL DEFAULT '',"
+            . ' sent_at DATETIME DEFAULT NULL,'
+            . ' size INT NOT NULL DEFAULT 0,'
+            . ' is_seen TINYINT(1) NOT NULL DEFAULT 0,'
+            . ' is_flagged TINYINT(1) NOT NULL DEFAULT 0,'
+            . ' is_answered TINYINT(1) NOT NULL DEFAULT 0,'
+            . ' is_draft TINYINT(1) NOT NULL DEFAULT 0,'
+            . ' has_attachments TINYINT(1) NOT NULL DEFAULT 0,'
+            . ' demo_body_html MEDIUMTEXT,'
+            . ' demo_body_text MEDIUMTEXT,'
+            . ' demo_attachments TEXT,'
+            . ' UNIQUE KEY uq_mm_uid (folder_id, uidvalidity, uid),'
+            . ' KEY idx_mm_list (folder_id, sent_at),'
+            . ' KEY idx_mm_unseen (folder_id, is_seen, sent_at),'
+            . ' CONSTRAINT fk_mm_folder FOREIGN KEY (folder_id) REFERENCES mail_folders(id) ON DELETE CASCADE'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         ],
     ];
 }
