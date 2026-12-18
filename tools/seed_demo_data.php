@@ -1424,7 +1424,7 @@ foreach ([
     ['Spam', 'Spam', 'junk'], ['Papierkorb', 'Papierkorb', 'trash'], ['Kunden', 'Kunden', null],
 ] as [$name, $anzeige, $rolle]) {
     $mf[$rolle ?? 'kunden'] = ins('mail_folders', [
-        'name' => $name, 'display_name' => $anzeige, 'special_use' => $rolle, 'delimiter' => '/',
+        'name' => $name, 'display_name' => $anzeige, 'special_use' => $rolle, 'hier_delim' => '/',
         'selectable' => 1, 'uidvalidity' => 1, 'uidnext' => 100, 'synced_at' => zeit(0, date('H:i')),
     ]);
 }
